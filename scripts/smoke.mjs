@@ -97,6 +97,38 @@ try {
     await shot('history-detail');
   }
 
+  if (mode === 'r2') {
+    await page.route('**/api/v1/sensors', (route) =>
+      route.fulfill({
+        json: [
+          {
+            name: 'DiFluid R2',
+            info: {
+              id: 'R2-TEST',
+              name: 'DiFluid R2',
+              dataChannels: [{ key: 'tds', type: 'number' }],
+              commands: [{ id: 'measure' }],
+            },
+          },
+        ],
+      }),
+    );
+    let sensorSocket = null;
+    await page.routeWebSocket(/\/ws\/v1\/sensors\/.+\/snapshot/, (ws) => {
+      sensorSocket = ws;
+    });
+    await page.getByRole('button', { name: 'History' }).click();
+    await page.locator('.history-row').first().click();
+    await page.waitForFunction(() => document.querySelector('input[aria-label="TDS"]'), null, { timeout: 15000 });
+    await page.waitForTimeout(2000);
+    if (!sensorSocket) throw new Error('The skin did not open the R2 stream');
+    sensorSocket.send(JSON.stringify({ timestamp: 'now', status: 1, measuring: true }));
+    sensorSocket.send(JSON.stringify({ timestamp: 'now', tds: 1.473, temperatureC: 25 }));
+    await page.waitForTimeout(500);
+    console.log('TDS field after R2 reading:', await page.getByLabel('TDS').inputValue());
+    await shot('r2-filled');
+  }
+
   if (mode === 'rinse') {
     await page.getByRole('button', { name: /Rinse \d+ g/ }).click();
     await page.waitForTimeout(3000);

@@ -179,6 +179,7 @@ function ShotDetail({ id, onBack }: { id: string; onBack(): void }) {
     [shot],
   );
   const samples = useMemo(() => samplesFrom(shot?.measurements ?? []), [shot]);
+  const cupG = shot?.annotations?.actualYield ?? metrics?.finalWeightG ?? null;
 
   const save = async () => {
     if (!shot || !draft || !metrics) return;
@@ -190,6 +191,7 @@ function ShotDetail({ id, onBack }: { id: string; onBack(): void }) {
         draft,
         shot.workflow.context?.grinderModel ?? prefs.value.grinderModel,
         null,
+        cupG,
       );
       void refreshNextGrind(draft.coffeeName).catch(report);
       const last = lastBrew.value;
@@ -241,7 +243,7 @@ function ShotDetail({ id, onBack }: { id: string; onBack(): void }) {
             <PhaseCard metrics={metrics} />
           </div>
           <div class="stack">
-            <ReviewForm metrics={metrics} draft={draft} onChange={setDraft} />
+            <ReviewForm metrics={metrics} cupG={cupG} draft={draft} onChange={setDraft} />
             <button class="btn primary large block" disabled={saving} onClick={() => void save()}>
               {saving ? 'Saving…' : 'Save'}
             </button>

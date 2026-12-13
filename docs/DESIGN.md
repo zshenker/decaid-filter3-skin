@@ -153,9 +153,20 @@ already saved by then, so the sheet only asks for what a person knows:
 - Stars first, focused.
 - Yield, Time, Ratio.
 - One summary row, "Coffee · 18.0 g · grind 6.5", with Edit for corrections.
-- Slurry (pre-filled from the live check), TDS with "Aim 1.4–1.5" (or the EY
-  once entered) and Measure when a refractometer is connected, taste chips,
-  one-line notes.
+- Slurry (pre-filled from the live check), TDS with a target range derived
+  from dose and cup weight (or the EY once entered), taste chips and one-line
+  notes.
+- With a DiFluid R2 connected to Decaid, a Measure button. The sheet also
+  listens to the R2's reading stream (`ws/v1/sensors/{id}/snapshot`), so a
+  reading taken with the button on the R2 fills TDS by itself. The hint then
+  shows "R2 · EY 22.4 %". The R2 can connect after the sheet opens; the skin
+  looks for it every 5 s.
+- Yield is the cup weight, not the weight when the machine stopped. Up to
+  about 15 g still drips through after the stop, so while the sheet is open
+  the skin keeps the highest scale reading within 2 g below and 80 g above the
+  final brew weight. That is saved as `actualYield` and used for EY, ratio
+  and the TDS range. This matches Beanconqueror's cup weight, which the
+  imported history uses.
 - A sticky footer with the advice and Done. The backdrop and Escape do
   nothing: Done is the only exit, and it never loses data because nothing is
   required.
@@ -258,6 +269,12 @@ on the brews before it:
   "same as last brew".
 - When confident, it agreed with the owner's own grind changes 76–78 % of the
   time.
+
+Past brews were given their Beanconqueror coffee, grind, dose, cup weight,
+TDS and EY with `analysis/import_beanconqueror.py`, so the model starts with
+history. Each imported brew carries `annotations.extras.beanconqueror` with
+the source brew id. The script backs up each record before writing and can
+restore it with `--restore`.
 
 The parameters are aggregate statistics; the brew data itself stays out of
 the repository (`analysis/data/` is ignored).

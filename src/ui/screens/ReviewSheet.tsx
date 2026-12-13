@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import type { SensorInfo } from '../../api/client';
 import type { ShotAnnotations, WorkflowContext } from '../../api/types';
 import {
@@ -11,7 +11,7 @@ import {
   type SlurryCheck,
   type TasteTag,
 } from '../../domain/advice';
-import { extractionYield, tdsBand, type BrewMetrics, type StopKind } from '../../domain/metrics';
+import { cupReading, extractionYield, tdsBand, type BrewMetrics, type StopKind } from '../../domain/metrics';
 import { adviceFor, beanPoints, rememberNextGrind } from '../../state/grind';
 import {
   brewInputs,
@@ -21,13 +21,17 @@ import {
   prefs,
   report,
   reviewOpen,
+  scale,
+  scaleConnected,
   setBrewInputs,
   slurryAnswer,
 } from '../../state/store';
-import { findRefractometer, measureTds } from '../../state/tds';
+import { findRefractometer, measureTds, watchTds } from '../../state/tds';
 import { CoffeePicker } from '../components/CoffeePicker';
 import { Segmented, Sheet, Stars, Stat, Stepper } from '../components/controls';
 import { clock, fixed, ratio } from '../format';
+
+const SENSOR_POLL_MS = 5000;
 
 export interface ReviewDraft {
   doseG: number;
@@ -62,7 +66,11 @@ export function ReviewSheet() {
       .catch(() => setHistory([]));
   }, [draft.coffeeName]);
   const at = Date.parse(last.timestamp);
-  const points = withDraftPoint(history, last.metrics, draft, at);
+  const peakCup = useRef<number | null>(null);
+  const reading = cupReading(last.metrics.finalWeightG, scaleConnected.value ? (scale.value?.weight ?? null) : null);
+  if (reading != null && (peakCup.current == null || reading > peakCup.current)) peakCup.current = reading;
+  const cupG = peakCup.current ?? last.metrics.finalWeightG;
+  const points = withDraftPoint(history, cupG, draft, at);
   const grind = Number.parseFloat(draft.grindSetting);
   const signals = signalsFrom(last.metrics, draft);
   const advice = adviceFor(points, Number.isFinite(grind) ? grind : null, signals);
@@ -72,7 +80,7 @@ export function ReviewSheet() {
     try {
       const id = last.shotId ?? (await findPersistedShotId());
       if (!id) throw new Error("Couldn't find this brew in Decaid's history.");
-      const saved = await saveReview(id, last.metrics, draft, ctx.grinderModel ?? prefs.value.grinderModel, advice);
+      const saved = await saveReview(id, last.metrics, draft, ctx.grinderModel ?? prefs.value.grinderModel, advice, cupG);
       const changed = {
         coffeeName: draft.coffeeName !== (ctx.coffeeName ?? '') ? draft.coffeeName : undefined,
         doseG: draft.doseG !== ctx.targetDoseWeight ? draft.doseG : undefined,
@@ -118,7 +126,7 @@ export function ReviewSheet() {
         <h2 class="page-title">How was it?</h2>
         <StopBadge kind={last.metrics.stopReason} />
       </div>
-      <ReviewForm metrics={last.metrics} draft={draft} onChange={setDraft} autoFocus />
+      <ReviewForm metrics={last.metrics} cupG={cupG} draft={draft} onChange={setDraft} autoFocus />
     </Sheet>
   );
 }
@@ -139,11 +147,11 @@ export function signalsFrom(metrics: BrewMetrics, draft: Pick<ReviewDraft, 'slur
   };
 }
 
-function withDraftPoint(history: BrewPoint[], metrics: BrewMetrics, draft: ReviewDraft, at: number): BrewPoint[] {
+function withDraftPoint(history: BrewPoint[], cupG: number | null, draft: ReviewDraft, at: number): BrewPoint[] {
   const point = {
     at,
     grind: Number.parseFloat(draft.grindSetting),
-    ey: extractionYield(Number.parseFloat(draft.tds), metrics.finalWeightG ?? 0, draft.doseG),
+    ey: extractionYield(Number.parseFloat(draft.tds), cupG ?? 0, draft.doseG),
   };
   return isValidPoint(point) ? [...history, point] : history;
 }
@@ -154,14 +162,16 @@ function sentenceCase(text: string): string {
 
 export function ReviewForm(props: {
   metrics: BrewMetrics;
+  cupG: number | null;
   draft: ReviewDraft;
   onChange(draft: ReviewDraft): void;
   autoFocus?: boolean;
 }) {
   const { metrics, draft, onChange } = props;
   const set = <K extends keyof ReviewDraft>(key: K, value: ReviewDraft[K]) => onChange({ ...draft, [key]: value });
-  const ey = extractionYield(Number.parseFloat(draft.tds), metrics.finalWeightG ?? 0, draft.doseG);
-  const band = tdsBand(draft.doseG, metrics.finalWeightG ?? 0);
+  const cupG = props.cupG;
+  const ey = extractionYield(Number.parseFloat(draft.tds), cupG ?? 0, draft.doseG);
+  const band = tdsBand(draft.doseG, cupG ?? 0);
   const [editing, setEditing] = useState(false);
   const [sensor, setSensor] = useState<SensorInfo | null>(null);
   const [measuring, setMeasuring] = useState(false);
@@ -169,15 +179,41 @@ export function ReviewForm(props: {
   const step = prefs.value.grindStep;
   const digits = step < 1 ? 1 : 0;
 
+  const latest = useRef(props);
+  latest.current = props;
+  const [fromR2, setFromR2] = useState(false);
+
   useEffect(() => {
-    void findRefractometer(client.value).then(setSensor);
-  }, []);
+    if (sensor) return;
+    let cancelled = false;
+    const look = () =>
+      void findRefractometer(client.value).then((found) => {
+        if (!cancelled && found) setSensor(found);
+      });
+    look();
+    const timer = setInterval(look, SENSOR_POLL_MS);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [sensor]);
+
+  useEffect(() => {
+    if (!sensor) return;
+    const handle = watchTds(client.value, sensor.id, (tds) => {
+      latest.current.onChange({ ...latest.current.draft, tds: tds.toFixed(2) });
+      setFromR2(true);
+    });
+    return () => handle.close();
+  }, [sensor?.id]);
 
   const measure = async () => {
     if (!sensor) return;
     setMeasuring(true);
     try {
-      set('tds', (await measureTds(client.value, sensor.id)).toFixed(2));
+      const tds = await measureTds(client.value, sensor.id);
+      latest.current.onChange({ ...latest.current.draft, tds: tds.toFixed(2) });
+      setFromR2(true);
     } catch (error) {
       report(error);
     } finally {
@@ -196,9 +232,9 @@ export function ReviewForm(props: {
       <Stars value={draft.stars} onChange={(v) => set('stars', v)} autoFocus={props.autoFocus} />
 
       <div class="stat-grid three">
-        <Stat label="Yield" value={fixed(metrics.finalWeightG, 0)} unit="g" />
+        <Stat label="Yield" value={fixed(cupG, 0)} unit="g" />
         <Stat label="Time" value={clock(metrics.brewTimeS)} />
-        <Stat label="Ratio" value={ratio(metrics.finalWeightG, draft.doseG)} />
+        <Stat label="Ratio" value={ratio(cupG, draft.doseG)} />
       </div>
 
       <div class="list">
@@ -249,7 +285,7 @@ export function ReviewForm(props: {
           <span>
             <span class="label">TDS</span>
             <div class="hint num">
-              {ey != null ? `EY ${ey.toFixed(1)} %` : band ? `Aim ${band[0].toFixed(2)}–${band[1].toFixed(2)}` : ''}
+              {ey != null ? `${fromR2 ? 'R2 · ' : ''}EY ${ey.toFixed(1)} %` : band ? `Aim ${band[0].toFixed(2)}–${band[1].toFixed(2)}` : ''}
             </div>
           </span>
           <span class="row">
@@ -264,7 +300,10 @@ export function ReviewForm(props: {
               aria-label="TDS"
               placeholder="%"
               value={draft.tds}
-              onInput={(e) => set('tds', (e.target as HTMLInputElement).value)}
+              onInput={(e) => {
+                setFromR2(false);
+                set('tds', (e.target as HTMLInputElement).value);
+              }}
             />
           </span>
         </div>
@@ -303,12 +342,13 @@ export async function saveReview(
   draft: ReviewDraft,
   grinderModel: string,
   advice: Advice | null,
+  cupG: number | null,
 ): Promise<{ annotations: ShotAnnotations; context: WorkflowContext }> {
   const tds = Number.parseFloat(draft.tds);
-  const ey = extractionYield(tds, metrics.finalWeightG ?? 0, draft.doseG);
+  const ey = extractionYield(tds, cupG ?? 0, draft.doseG);
   const annotations: ShotAnnotations = {
     actualDoseWeight: draft.doseG,
-    actualYield: metrics.finalWeightG,
+    actualYield: cupG,
     drinkTds: Number.isFinite(tds) && tds > 0 ? tds : null,
     drinkEy: ey,
     enjoyment: draft.stars > 0 ? draft.stars * 2 : null,

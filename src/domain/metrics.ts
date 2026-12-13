@@ -33,6 +33,8 @@ const EARLY_STOP_TOLERANCE_G = 4;
 const DRAIN_WINDOW_S = 15;
 const MIN_DRAIN_GS = 0.3;
 export const SIGNAL_AT_S = 100;
+const CUP_BELOW_FINAL_G = 2;
+const CUP_ABOVE_FINAL_G = 80;
 export const TARGET_EY: [number, number] = [22, 23];
 
 export function samplesFrom(measurements: ShotMeasurement[]): Sample[] {
@@ -156,6 +158,12 @@ export function timeToWeightS(samples: Sample[], targetG: number): number | null
   const windowStart = weightAtS(weighed, last.t - DRAIN_WINDOW_S);
   const drain = windowStart == null ? 0 : (last.weight! - windowStart) / DRAIN_WINDOW_S;
   return last.t + (targetG - last.weight!) / Math.max(drain, MIN_DRAIN_GS);
+}
+
+export function cupReading(finalWeightG: number | null, scaleG: number | null): number | null {
+  if (finalWeightG == null || scaleG == null) return null;
+  if (scaleG < finalWeightG - CUP_BELOW_FINAL_G || scaleG > finalWeightG + CUP_ABOVE_FINAL_G) return null;
+  return round1(scaleG);
 }
 
 export function tdsBand(doseG: number, cupG: number): [number, number] | null {

@@ -373,11 +373,12 @@ function LastBrewCaption() {
   const a = last.annotations ?? {};
   const m = last.metrics;
   const stars = a.enjoyment ? Math.round(a.enjoyment / 2) : 0;
+  const cup = a.actualYield ?? m.finalWeightG;
   const parts = [
     new Date(last.timestamp).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }),
     ctx.targetDoseWeight ? `${ctx.targetDoseWeight.toFixed(1)} g` : null,
     ctx.grinderSetting ? `grind ${ctx.grinderSetting}` : null,
-    m.finalWeightG != null ? `${m.finalWeightG.toFixed(0)} g in ${clock(m.brewTimeS)}` : clock(m.brewTimeS),
+    cup != null ? `${cup.toFixed(0)} g in ${clock(m.brewTimeS)}` : clock(m.brewTimeS),
     stars > 0 ? '★'.repeat(stars) : null,
     a.drinkTds ? `TDS ${a.drinkTds.toFixed(2)}` : null,
   ].filter(Boolean);

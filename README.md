@@ -14,8 +14,8 @@ browser. Light and dark modes follow the system setting.
   weight and drain rate with the last brew as a ghost line. Prompts for the slurry check at 100 s (Scott Rao)
   or 30 s (profile notes).
 - **Review:** yield, brew time, time to first drip, Wet 3 drain rate and peak pressure are saved
-  automatically. You add stars, and optionally TDS (typed in, or measured with a DiFluid R2 connected to
-  Decaid), taste and notes. EY is computed from TDS.
+  automatically. You add stars, and optionally TDS, taste and notes. With a DiFluid R2 connected to Decaid,
+  a reading taken on the R2 fills TDS by itself. EY uses the cup weight after the drip finishes.
 - **Next brew:** suggests how far to change the grind (for example "0.5 finer"), from a small per-bean model
   fitted to about 1,300 past brews. It works from measured EY, and before a coffee has one it falls back to
   the brew curve, the slurry check and taste. See [docs/DESIGN.md](docs/DESIGN.md#grind-advice).
@@ -57,11 +57,12 @@ scripts/sb-dev.sh start --platform macos --real --dart-define simulate=replay --
 curl -s "localhost:8080/api/v1/devices/scan?connect=true"
 ```
 
-`analysis/` holds the scripts that matched past brews to a Beanconqueror export and fitted the grind model.
-They read data from `analysis/data/`, which is not committed.
+`analysis/` holds the scripts that matched past brews to a Beanconqueror export, fitted the grind model, and
+copied the matched readings into Decaid (`import_beanconqueror.py`, dry run unless `--apply`). They read data
+from `analysis/data/`, which is not committed.
 
-`scripts/smoke.mjs` drives the built skin in headless Chrome and saves screenshots (`static`, `brew` or
-`rinse` mode). In the Decaid repository, run it through `scripts/headless-chrome.sh run -- node …`.
+`scripts/smoke.mjs` drives the built skin in headless Chrome and saves screenshots (`static`, `brew`, `rinse`,
+or `r2`, which fakes a connected refractometer). In the Decaid repository, run it through `scripts/headless-chrome.sh run -- node …`.
 
 ## Licence
 

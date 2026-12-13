@@ -17,12 +17,14 @@ import {
   extractionYield,
   projectStop,
   smooth,
+  cupReading,
   tdsBand,
   timeToWeightS,
   weightAtS,
   type Sample,
 } from '../src/domain/metrics';
 import { adviceLabel, foldBean, grindAdvice, modelAdvice, signalAdvice } from '../src/domain/advice';
+import { tdsFromFrame } from '../src/state/tds';
 import { DEFAULT_RINSE, isRinseWorkflow, restorePatch, rinseProfile, rinseWorkflowPatch } from '../src/domain/rinse';
 
 const workflow = workflowFixture as unknown as Workflow;
@@ -156,6 +158,15 @@ describe('brew signals', () => {
     expect(timeToWeightS(ramp, 252)).toBeCloseTo(210, 5);
   });
 
+  it('accepts a scale reading as the cup only near the final weight', () => {
+    expect(cupReading(295, 306.44)).toBe(306.4);
+    expect(cupReading(295, 293.5)).toBe(293.5);
+    expect(cupReading(295, 12)).toBeNull();
+    expect(cupReading(295, 400)).toBeNull();
+    expect(cupReading(null, 306)).toBeNull();
+    expect(cupReading(295, null)).toBeNull();
+  });
+
   it('derives the TDS band from the EY band, dose and cup', () => {
     expect(tdsBand(22, 305)).toEqual([1.59, 1.66]);
     expect(tdsBand(0, 305)).toBeNull();
@@ -257,5 +268,15 @@ describe('water level', () => {
     expect(status.severity).toBe('ok');
     expect(waterStatus(18, 15, DEFAULT_FULL_MM, 330).severity).toBe('low');
     expect(waterStatus(14, 15, DEFAULT_FULL_MM, 330)).toMatchObject({ severity: 'empty', percent: 0 });
+  });
+});
+
+describe('refractometer frames', () => {
+  it('takes TDS only from reading frames', () => {
+    expect(tdsFromFrame({ timestamp: 't', tds: 1.452, temperatureC: 24 })).toBe(1.45);
+    expect(tdsFromFrame({ timestamp: 't', status: 1, measuring: true })).toBeNull();
+    expect(tdsFromFrame({ timestamp: 't', error: 'No sample' })).toBeNull();
+    expect(tdsFromFrame({ tds: 0 })).toBeNull();
+    expect(tdsFromFrame(null)).toBeNull();
   });
 });

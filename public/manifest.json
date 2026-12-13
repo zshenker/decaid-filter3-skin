@@ -1,0 +1,8 @@
+{
+  "id": "filter3",
+  "name": "Filter3",
+  "description": "Brew, track and dial in Filter3 filter coffee on a Decent DE1.",
+  "version": "0.1.0",
+  "author": "Zac Shenker",
+  "repository": "https://github.com/zshenker/decaid-filter3-skin"
+}

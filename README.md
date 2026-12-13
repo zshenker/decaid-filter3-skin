@@ -1,0 +1,68 @@
+# decaid-filter3-skin
+
+A [Decaid](https://github.com/decentespresso/decaid) skin for brewing filter coffee on a Decent DE1 with the
+Filter3 basket and the Filter3 profile. It shows the brew as it runs, records what happened, and suggests a
+grind change for the next brew.
+
+Built for a tablet on the DE1 in landscape (Teclast, iPad, iPad mini). It also works in a phone or desktop
+browser. Light and dark modes follow the system setting.
+
+## What it does
+
+- **Brew:** set coffee, dose and grind, then brew. While it runs: cup weight, time, the current phase and
+  time left in it, a projection of whether it reaches the stop weight before the time end, and a chart of cup
+  weight and drain rate with the last brew as a ghost line. Prompts for the slurry check at 100 s (Scott Rao)
+  or 30 s (profile notes).
+- **Review:** yield, brew time, time to first drip, Wet 3 drain rate and peak pressure are saved
+  automatically. You add stars, and optionally TDS (typed in, or measured with a DiFluid R2 connected to
+  Decaid), taste and notes. EY is computed from TDS.
+- **Next brew:** suggests how far to change the grind (for example "0.5 finer"), from a small per-bean model
+  fitted to about 1,300 past brews. It works from measured EY, and before a coffee has one it falls back to
+  the brew curve, the slurry check and taste. See [docs/DESIGN.md](docs/DESIGN.md#grind-advice).
+- **Rinse:** one button rinses the basket with a fixed amount of water (50 g by default), then switches back
+  to Filter3 on its own.
+- **Status:** water temperature now and target, and tank level, with warnings only when something needs
+  attention.
+- **Settings:** grinder, slurry-check timing, rinse amount, the tank's full level, theme, and the Filter3
+  profile: stop weight (written to the profile and to Decaid's stop-at-weight together) and each step's time,
+  flow and temperature.
+
+See [docs/DESIGN.md](docs/DESIGN.md) for the reasoning, including a review of the Filter3 profile and of
+how Decaid stops a brew.
+
+## Install
+
+Download `decaid-filter3-skin.zip` from the latest release, then in Decaid open **Launcher → Skins**, open the
+cogwheel menu, choose **Install skin → ZIP file**, and pick the file.
+
+To install from GitHub instead: **Install skin → GitHub Release**, then enter `zshenker/decaid-filter3-skin`.
+
+## Develop
+
+```bash
+npm install
+npm run dev          # http://localhost:5173/?gateway=<decaid-host>:8080
+npm test             # unit tests
+npm run build        # type-check, build to dist/, and package release/decaid-filter3-skin.zip
+```
+
+When Decaid serves the skin, it talks to the API on port 8080 of the same host. In a browser, pass
+`?gateway=host:port` once; the address is remembered, and can be changed in Settings.
+
+To work without the machine, run Decaid from its repository in replay mode, which replays a recorded Filter3
+brew:
+
+```bash
+scripts/sb-dev.sh start --platform macos --real --dart-define simulate=replay --preferred-machine-id MockReplayDe1
+curl -s "localhost:8080/api/v1/devices/scan?connect=true"
+```
+
+`analysis/` holds the scripts that matched past brews to a Beanconqueror export and fitted the grind model.
+They read data from `analysis/data/`, which is not committed.
+
+`scripts/smoke.mjs` drives the built skin in headless Chrome and saves screenshots (`static`, `brew` or
+`rinse` mode). In the Decaid repository, run it through `scripts/headless-chrome.sh run -- node …`.
+
+## Licence
+
+MIT

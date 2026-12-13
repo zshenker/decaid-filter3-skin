@@ -1,0 +1,251 @@
+import { useEffect, useState } from 'preact/hooks';
+import type { Profile } from '../../api/types';
+import { saveGatewayHost, servedByDecaid } from '../../api/gateway';
+import { isFilter3, num, programmedWaterMl, timeEndS, updateStep, withStopWeight } from '../../domain/profile';
+import { DEFAULT_FULL_MM, levelToMl } from '../../domain/water';
+import { gatewayHost, prefs, savePrefs, start, stopWeight, updateWorkflow, waterLevels, workflow } from '../../state/store';
+import type { Prefs } from '../../state/prefs';
+import { Segmented, Stepper } from '../components/controls';
+import { clock } from '../format';
+
+export function SettingsScreen() {
+  const p = prefs.value;
+  const set = <K extends keyof Prefs>(key: K, value: Prefs[K]) => void savePrefs({ ...p, [key]: value });
+  const wf = workflow.value;
+
+  return (
+    <div class="page narrow">
+      <h1 class="page-title">Settings</h1>
+
+      <section class="list-group">
+        <h2 class="section-title">Brewing</h2>
+        <div class="list">
+          <div class="list-row">
+            <span class="label">Grinder</span>
+            <input
+              class="field short"
+              aria-label="Grinder"
+              value={p.grinderModel}
+              onChange={(e) => set('grinderModel', (e.target as HTMLInputElement).value)}
+            />
+          </div>
+          <div class="list-row">
+            <span class="label">Grind step</span>
+            <Segmented
+              label="Grind step"
+              value={p.grindStep}
+              options={[
+                { value: 0.1, label: '0.1' },
+                { value: 0.5, label: '0.5' },
+                { value: 1, label: '1' },
+              ]}
+              onChange={(v) => set('grindStep', v)}
+            />
+          </div>
+          <div class="list-row">
+            <span class="label">Slurry check</span>
+            <Segmented
+              label="Slurry check"
+              value={p.slurryCheckS}
+              options={[
+                { value: 0, label: 'Off' },
+                { value: 30, label: '30 s' },
+                { value: 100, label: '100 s' },
+              ]}
+              onChange={(v) => set('slurryCheckS', v)}
+            />
+          </div>
+        </div>
+        <p class="list-footer">100 s: about halfway up. 30 s: 2–4 cm of water above the grounds.</p>
+      </section>
+
+      <section class="list-group">
+        <h2 class="section-title">Rinse</h2>
+        <div class="list">
+          <div class="list-row">
+            <span class="label">Amount</span>
+            <Stepper
+              label="rinse amount"
+              value={p.rinse.amountG}
+              step={10}
+              min={20}
+              max={200}
+              digits={0}
+              unit="g"
+              onChange={(v) => set('rinse', { ...p.rinse, amountG: v })}
+            />
+          </div>
+        </div>
+      </section>
+
+      <section class="list-group">
+        <h2 class="section-title">Water tank</h2>
+        <div class="list">
+          <div class="list-row">
+            <span>
+              <span class="label">Full tank</span>
+              <div class="hint num">{levelToMl(p.tankFullMm)} ml</div>
+            </span>
+            <span class="row">
+              <button
+                class="btn"
+                disabled={!waterLevels.value}
+                onClick={() => waterLevels.value && set('tankFullMm', Math.round(waterLevels.value.currentLevel))}
+              >
+                Set to now
+              </button>
+              <button class="btn plain" disabled={p.tankFullMm === DEFAULT_FULL_MM} onClick={() => set('tankFullMm', DEFAULT_FULL_MM)}>
+                Reset
+              </button>
+            </span>
+          </div>
+        </div>
+        <p class="list-footer">Fill the tank, then tap Set to now.</p>
+      </section>
+
+      <section class="list-group">
+        <h2 class="section-title">Appearance</h2>
+        <div class="list">
+          <div class="list-row">
+            <span class="label">Theme</span>
+            <Segmented
+              label="Theme"
+              value={p.theme}
+              options={[
+                { value: 'system', label: 'System' },
+                { value: 'light', label: 'Light' },
+                { value: 'dark', label: 'Dark' },
+              ]}
+              onChange={(v) => set('theme', v)}
+            />
+          </div>
+        </div>
+      </section>
+
+      {!servedByDecaid() ? <GatewaySettings /> : null}
+
+      {wf && isFilter3(wf.profile) ? <ProfileSettings profile={wf.profile} /> : null}
+    </div>
+  );
+}
+
+function ProfileSettings({ profile }: { profile: Profile }) {
+  const wf = workflow.value!;
+  const [draft, setDraft] = useState(profile);
+  const [saving, setSaving] = useState(false);
+  useEffect(() => setDraft(profile), [profile]);
+  const dirty = JSON.stringify(draft.steps) !== JSON.stringify(profile.steps);
+
+  const field = (index: number, key: 'seconds' | 'flow' | 'temperature', value: string) =>
+    setDraft(updateStep(draft, index, { [key]: num(value) }));
+
+  const save = async () => {
+    setSaving(true);
+    try {
+      await updateWorkflow({ profile: draft });
+    } catch {
+      return;
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <section class="list-group">
+      <h2 class="section-title">Profile</h2>
+      <div class="list">
+        <div class="list-row">
+          <span class="label">Stop at weight</span>
+          <Stepper
+            label="stop weight"
+            value={stopWeight.value}
+            step={5}
+            min={0}
+            max={600}
+            digits={0}
+            unit="g"
+            onChange={(v) => void updateWorkflow(withStopWeight(wf, v)).catch(() => undefined)}
+          />
+        </div>
+        <div class="table-wrap">
+          <table class="table">
+            <thead>
+              <tr>
+                <th scope="col">Step</th>
+                <th scope="col">Time (s)</th>
+                <th scope="col">Flow (ml/s)</th>
+                <th scope="col">Temp (°C)</th>
+              </tr>
+            </thead>
+            <tbody>
+              {draft.steps.map((step, i) => (
+                <tr key={i}>
+                  <th scope="row">{step.name}</th>
+                  {(['seconds', 'flow', 'temperature'] as const).map((key) => (
+                    <td key={key}>
+                      <input
+                        class="field num"
+                        inputMode="decimal"
+                        aria-label={`${step.name} ${key === 'seconds' ? 'time' : key}`}
+                        disabled={key === 'flow' && step.pump !== 'flow'}
+                        value={key === 'flow' && step.pump !== 'flow' ? '' : String(num(step[key]))}
+                        onChange={(e) => field(i, key, (e.target as HTMLInputElement).value)}
+                      />
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <p class="list-footer num">
+        Ends {clock(timeEndS(draft))} · {Math.round(programmedWaterMl(draft))} ml
+      </p>
+      {dirty ? (
+        <div class="sticky-bar">
+          <span class="grow small muted">Unsaved changes</span>
+          <button class="btn" onClick={() => setDraft(profile)}>
+            Revert
+          </button>
+          <button class="btn primary" disabled={saving} onClick={() => void save()}>
+            {saving ? 'Saving…' : 'Save'}
+          </button>
+        </div>
+      ) : null}
+    </section>
+  );
+}
+
+function GatewaySettings() {
+  const [host, setHost] = useState(gatewayHost.value);
+  return (
+    <section class="list-group">
+      <h2 class="section-title">Connection</h2>
+      <div class="list">
+        <div class="list-row wrap">
+          <span class="label">Decaid address</span>
+          <span class="row grow-narrow">
+            <input
+              class="field short"
+              aria-label="Decaid address"
+              value={host}
+              placeholder="192.168.1.20:8080"
+              onInput={(e) => setHost((e.target as HTMLInputElement).value)}
+            />
+            <button
+              class="btn primary"
+              onClick={() => {
+                saveGatewayHost(host);
+                gatewayHost.value = host.trim();
+                void start();
+              }}
+            >
+              Connect
+            </button>
+          </span>
+        </div>
+      </div>
+    </section>
+  );
+}

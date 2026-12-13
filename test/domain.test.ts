@@ -1,0 +1,261 @@
+import { describe, expect, it } from 'vitest';
+import workflowFixture from './fixtures/tablet-filter3-workflow.json';
+import shotFixture from './fixtures/decaid-filter3-shot.json';
+import type { ShotMeasurement, Workflow } from '../src/api/types';
+import {
+  isFilter3,
+  phaseAt,
+  phasesOf,
+  programmedWaterMl,
+  stopConditionMismatch,
+  timeEndS,
+  withStopWeight,
+} from '../src/domain/profile';
+import {
+  classifyStop,
+  computeMetrics,
+  extractionYield,
+  projectStop,
+  smooth,
+  tdsBand,
+  timeToWeightS,
+  weightAtS,
+  type Sample,
+} from '../src/domain/metrics';
+import { adviceLabel, foldBean, grindAdvice, modelAdvice, signalAdvice } from '../src/domain/advice';
+import { DEFAULT_RINSE, isRinseWorkflow, restorePatch, rinseProfile, rinseWorkflowPatch } from '../src/domain/rinse';
+
+const workflow = workflowFixture as unknown as Workflow;
+const measurements = shotFixture.measurements as unknown as ShotMeasurement[];
+
+describe('profile', () => {
+  it('reads the tablet Filter3 timeline', () => {
+    const phases = phasesOf(workflow.profile);
+    expect(phases.map((p) => p.name)).toEqual(['Prewet', 'Bloom', 'Wet 1a', 'Wet 1b', 'Wet 2', 'Wet 3', 'Drawdown']);
+    expect(phases[5]).toMatchObject({ startS: 165, durationS: 100, temperatureC: 88, flowMlS: 1 });
+    expect(timeEndS(workflow.profile)).toBe(275);
+  });
+
+  it('caps programmed water by each step volume limit', () => {
+    expect(programmedWaterMl(workflow.profile)).toBeCloseTo(69 + 36 + 36 + 72 + 100, 5);
+  });
+
+  it('recognises Filter3 titles loosely', () => {
+    expect(isFilter3({ title: 'Filter 3', steps: [] })).toBe(true);
+    expect(isFilter3({ title: 'Filter 2.1', steps: [] })).toBe(false);
+  });
+
+  it('writes the stop weight to both the profile and the workflow context', () => {
+    const patch = withStopWeight(workflow, 300);
+    expect(patch.profile.target_weight).toBe(300);
+    expect(patch.context?.targetYield).toBe(300);
+    expect(patch.context?.targetDoseWeight).toBe(18);
+  });
+
+  it('flags a profile target weight that the context does not carry', () => {
+    const mismatched: Workflow = { ...workflow, context: { targetYield: 36 } };
+    expect(stopConditionMismatch(mismatched)).toEqual({ profileTargetWeight: 295, contextTargetYield: 36 });
+    expect(stopConditionMismatch(workflow)).toBeNull();
+  });
+
+  it('maps a 0-based frame to a phase and clamps past the end', () => {
+    const phases = phasesOf(workflow.profile);
+    expect(phaseAt(phases, 0)?.name).toBe('Prewet');
+    expect(phaseAt(phases, 9)?.name).toBe('Drawdown');
+    expect(phaseAt(phases, null)).toBeNull();
+  });
+});
+
+describe('metrics from the 2026-12-13 Decaid brew', () => {
+  const metrics = computeMetrics(measurements, workflow.profile, 295, shotFixture.stopReason);
+
+  it('records that the time end stopped the brew short of the weight', () => {
+    expect(metrics.stopReason).toBe('time');
+    expect(metrics.finalWeightG).toBeGreaterThan(280);
+    expect(metrics.finalWeightG).toBeLessThan(295);
+    expect(metrics.brewTimeS).toBeGreaterThan(270);
+  });
+
+  it('finds the late first drip', () => {
+    expect(metrics.firstDripS).toBeGreaterThan(18);
+    expect(metrics.firstDripS).toBeLessThan(25);
+  });
+
+  it('records cup weight at the end of each phase', () => {
+    expect(Object.keys(metrics.phaseWeights)).toContain('Wet 3');
+    expect(metrics.phaseWeights['Wet 3']).toBeGreaterThan(metrics.phaseWeights['Wet 2']);
+  });
+
+  it('measures the Wet 3 drain rate against the programmed flow', () => {
+    expect(metrics.programmedFlowWet3).toBe(1);
+    expect(metrics.drainRateWet3).toBeGreaterThan(1);
+    expect(metrics.drainRateWet3).toBeLessThan(2);
+  });
+
+  it('keeps peak pressure in the filter range', () => {
+    expect(metrics.peakPressureBar).toBeGreaterThan(1);
+    expect(metrics.peakPressureBar).toBeLessThan(2.5);
+  });
+});
+
+describe('stop classification and projection', () => {
+  it('maps decision reasons', () => {
+    expect(classifyStop('targetWeight', 296, 295, 240, 275)).toBe('weight');
+    expect(classifyStop('appStop', 100, 295, 90, 275)).toBe('manual');
+    expect(classifyStop('machineEnded', 285, 295, 281, 275)).toBe('time');
+    expect(classifyStop(null, 296, 295, 240, 275)).toBe('weight');
+    expect(classifyStop(null, 200, 295, 150, 275)).toBe('unknown');
+  });
+
+  it('counts a de1app stop a few grams early as a weight stop', () => {
+    expect(classifyStop(null, 292.4, 295, 241, 275)).toBe('weight');
+    expect(classifyStop('machineEnded', 292, 295, 272, 275)).toBe('time');
+    expect(classifyStop(null, 290, 295, 241, 275)).toBe('unknown');
+  });
+
+  it('separates the causes that Decaid reports as machineEnded', () => {
+    expect(classifyStop('machineEnded', 295, 295, 239, 275)).toBe('weight');
+    expect(classifyStop('machineEnded', 150, 295, 120, 275)).toBe('manual');
+  });
+
+  it('projects when the weight target will trigger', () => {
+    expect(projectStop(200, 200, 1.5, 295, 275)).toEqual({ weightEtaS: 263.3, timeEndS: 275, likely: 'weight' });
+    expect(projectStop(200, 150, 1.2, 295, 275).likely).toBe('time');
+    expect(projectStop(10, 0, 0, 295, 275).likely).toBeNull();
+  });
+
+  it('computes EY from TDS', () => {
+    expect(extractionYield(1.45, 295, 19)).toBeCloseTo(22.51, 2);
+    expect(extractionYield(0, 295, 19)).toBeNull();
+  });
+
+  it('smooths over a time window', () => {
+    expect(smooth([1, 3, null, 5], [0, 1, 2, 3], 1)).toEqual([1, 2, 3, 5]);
+  });
+});
+
+describe('brew signals', () => {
+  const ramp: Sample[] = Array.from({ length: 101 }, (_, i) => ({
+    t: i * 2,
+    weight: i * 2 * 1.2,
+    weightFlow: 1.2,
+    flow: 1,
+    targetFlow: 1,
+    pressure: 1,
+    frame: 3,
+    mixTemp: 90,
+  }));
+
+  it('reads the weight at 100 s', () => {
+    expect(weightAtS(ramp, 100)).toBeCloseTo(120, 5);
+    expect(weightAtS(ramp, 500)).toBeNull();
+  });
+
+  it('finds or extrapolates the time to the stop weight', () => {
+    expect(timeToWeightS(ramp, 180)).toBeCloseTo(150, 5);
+    expect(timeToWeightS(ramp, 252)).toBeCloseTo(210, 5);
+  });
+
+  it('derives the TDS band from the EY band, dose and cup', () => {
+    expect(tdsBand(22, 305)).toEqual([1.59, 1.66]);
+    expect(tdsBand(0, 305)).toBeNull();
+  });
+
+  it('adds the signals to the brew metrics', () => {
+    const metrics = computeMetrics(measurements, workflow.profile, 295, shotFixture.stopReason);
+    expect(metrics.weightAt100S).toBeGreaterThan(40);
+    expect(metrics.timeToStopWeightS).toBeGreaterThan(metrics.brewTimeS);
+  });
+});
+
+describe('grind model', () => {
+  const day = 86_400_000;
+
+  it('moves a new bean towards its first EY reading', () => {
+    const state = foldBean([{ at: 0, grind: 6.5, ey: 21 }])!;
+    expect(state.g0).toBe(6.5);
+    expect(state.m).toBeCloseTo(22 + (1 / 1.81) * (21 - 22), 3);
+    expect(state.v).toBeCloseTo(1 * (1 - 1 / 1.81), 3);
+  });
+
+  it('suggests half a step finer after a low first reading', () => {
+    const advice = modelAdvice(foldBean([{ at: 0, grind: 6.5, ey: 21 }])!, 6.5, 0);
+    expect(advice).toMatchObject({ direction: 'finer', steps: 5, confidence: 'medium', source: 'model' });
+    expect(adviceLabel(advice)).toBe('Next: 0.5 finer');
+  });
+
+  it('keeps the grind inside the band', () => {
+    const advice = modelAdvice(foldBean([{ at: 0, grind: 6.5, ey: 22.4 }])!, 6.5, 0);
+    expect(advice.direction).toBe('keep');
+    expect(adviceLabel(advice)).toBe('Next: same grind');
+  });
+
+  it('credits a grind change that was already made', () => {
+    const state = foldBean([
+      { at: 0, grind: 6.5, ey: 21 },
+      { at: day, grind: 6.5, ey: 21.1 },
+    ])!;
+    expect(modelAdvice(state, 6.5, day).direction).toBe('finer');
+    expect(modelAdvice(state, 4.5, day).direction).toBe('keep');
+  });
+
+  it('is confident after repeated high readings', () => {
+    const points = [0, 1, 2, 3].map((i) => ({ at: i * day, grind: 3, ey: 24.2 }));
+    expect(modelAdvice(foldBean(points)!, 3, 3 * day)).toMatchObject({ direction: 'coarser', confidence: 'high' });
+  });
+
+  it('falls back to brew signals with low confidence', () => {
+    const advice = signalAdvice({ weightAt100S: 55, timeToStopWeightS: 240 });
+    expect(advice).toMatchObject({ direction: 'coarser', confidence: 'low', source: 'brew' });
+    expect(adviceLabel(advice)).toBe('Next: try coarser');
+    expect(signalAdvice({ timeToStopWeightS: 200 }).direction).toBe('finer');
+    expect(signalAdvice({ slurry: 'ok', weightAt100S: 80, timeToStopWeightS: 240 }).direction).toBe('keep');
+  });
+
+  it('uses the model whenever the bean has an EY', () => {
+    expect(grindAdvice({ points: [{ at: 0, grind: 6, ey: 24.5 }], grind: 6, now: 0, signals: { slurry: 'low' } }).source).toBe(
+      'model',
+    );
+    expect(grindAdvice({ points: [], grind: 6, now: 0, signals: { slurry: 'low' } }).direction).toBe('finer');
+  });
+});
+
+describe('rinse', () => {
+  it('builds a cleaning profile that stops at the rinse amount', () => {
+    const profile = rinseProfile(DEFAULT_RINSE);
+    expect(profile.beverage_type).toBe('cleaning');
+    expect(profile.steps).toHaveLength(1);
+    expect(profile.steps[0]).toMatchObject({ flow: 4, temperature: 92, volume: 60 });
+    expect(Number(profile.steps[0].seconds)).toBeGreaterThanOrEqual(30);
+  });
+
+  it('sets weight and volume targets and restores the saved workflow exactly', () => {
+    const patch = rinseWorkflowPatch(workflow, DEFAULT_RINSE);
+    expect(patch.context).toMatchObject({ targetYield: 50, targetWaterVolume: 50, targetDoseWeight: 18 });
+    expect(isRinseWorkflow({ ...workflow, ...patch })).toBe(true);
+
+    const restored = restorePatch(workflow);
+    expect(restored.profile).toBe(workflow.profile);
+    expect(restored.context).toMatchObject({ targetYield: 295, targetWaterVolume: null });
+  });
+});
+
+import { DEFAULT_FULL_MM, levelToMl, waterStatus } from '../src/domain/water';
+
+describe('water level', () => {
+  it('converts the tank sensor reading with the de1app table and offset', () => {
+    expect(levelToMl(0)).toBe(124);
+    expect(levelToMl(31.07)).toBe(985);
+    expect(levelToMl(DEFAULT_FULL_MM)).toBe(1986);
+    expect(levelToMl(500)).toBe(1986);
+  });
+
+  it('reports usable water above the refill threshold in brews', () => {
+    const status = waterStatus(31.07, 15, DEFAULT_FULL_MM, 330);
+    expect(status.usableMl).toBe(985 - 537);
+    expect(status.brewsLeft).toBe(1);
+    expect(status.severity).toBe('ok');
+    expect(waterStatus(18, 15, DEFAULT_FULL_MM, 330).severity).toBe('low');
+    expect(waterStatus(14, 15, DEFAULT_FULL_MM, 330)).toMatchObject({ severity: 'empty', percent: 0 });
+  });
+});

@@ -1,0 +1,49 @@
+import type { Advice, BeanState } from '../domain/advice';
+import { DEFAULT_RINSE, type RinseSettings } from '../domain/rinse';
+import { DEFAULT_FULL_MM } from '../domain/water';
+
+export type ThemePref = 'system' | 'light' | 'dark';
+
+export interface Prefs {
+  defaultDoseG: number;
+  grinderModel: string;
+  grindStep: number;
+  slurryCheckS: 0 | 30 | 100;
+  rinse: RinseSettings;
+  theme: ThemePref;
+  tankFullMm: number;
+}
+
+export const DEFAULT_PREFS: Prefs = {
+  defaultDoseG: 22,
+  grinderModel: 'Weber EG-1',
+  grindStep: 0.1,
+  slurryCheckS: 100,
+  rinse: DEFAULT_RINSE,
+  theme: 'system',
+  tankFullMm: DEFAULT_FULL_MM,
+};
+
+export function mergePrefs(stored: Partial<Prefs> | null | undefined): Prefs {
+  return {
+    ...DEFAULT_PREFS,
+    ...(stored ?? {}),
+    rinse: { ...DEFAULT_RINSE, ...(stored?.rinse ?? {}) },
+  };
+}
+
+export interface BrewMemory {
+  doseG?: number;
+  grindSetting?: string;
+  coffeeName?: string;
+  coffeeRoaster?: string;
+  recentCoffees?: string[];
+  nextGrind?: NextGrind;
+}
+
+export interface NextGrind {
+  coffeeName: string;
+  grind: number | null;
+  state: BeanState | null;
+  fallback: Advice | null;
+}

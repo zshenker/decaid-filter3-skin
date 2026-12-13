@@ -1,0 +1,111 @@
+import { chromium } from 'playwright-core';
+import { mkdirSync } from 'node:fs';
+
+const url = process.argv[2] ?? 'http://localhost:4173/?gateway=localhost:8080';
+const out = process.argv[3] ?? 'smoke-output';
+const mode = process.argv[4] ?? 'static';
+mkdirSync(out, { recursive: true });
+
+const viewports = [
+  { name: 'teclast', width: 1280, height: 800 },
+  { name: 'ipad-mini', width: 1133, height: 744 },
+  { name: 'phone', width: 390, height: 844 },
+  { name: 'laptop', width: 1440, height: 900 },
+  { name: 'desktop', width: 1920, height: 1080 },
+];
+
+const context = await chromium.launchPersistentContext(process.env.CHROME_PROFILE, {
+  executablePath: process.env.CHROME_BIN,
+  headless: true,
+  viewport: viewports[0],
+  deviceScaleFactor: 1,
+});
+const errors = [];
+try {
+  const page = context.pages()[0] ?? (await context.newPage());
+  page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
+  page.on('console', (m) => m.type() === 'error' && errors.push(`console: ${m.text()}`));
+  const shot = (name) => page.screenshot({ path: `${out}/${name}.png` });
+
+  await page.goto(url);
+  await page.waitForTimeout(2500);
+
+  if (mode === 'static') {
+    for (const scheme of ['light', 'dark']) {
+      await page.emulateMedia({ colorScheme: scheme });
+      for (const vp of viewports) {
+        await page.setViewportSize(vp);
+        await page.waitForTimeout(400);
+        await shot(`brew-${vp.name}-${scheme}`);
+      }
+    }
+    await page.setViewportSize(viewports[0]);
+    await page.emulateMedia({ colorScheme: 'light' });
+    await page.getByRole('button', { name: 'History' }).click();
+    await page.waitForTimeout(1500);
+    await shot('history-teclast-light');
+    await page.getByRole('button', { name: 'Settings' }).click();
+    await page.waitForTimeout(800);
+    await shot('settings-teclast-light');
+    await page.setViewportSize(viewports[2]);
+    await page.waitForTimeout(400);
+    await shot('settings-phone-light');
+    for (const vp of viewports.slice(3)) {
+      await page.setViewportSize(vp);
+      await page.waitForTimeout(400);
+      await shot(`settings-${vp.name}-light`);
+      await page.getByRole('button', { name: 'History' }).click();
+      await page.waitForTimeout(800);
+      await shot(`history-${vp.name}-light`);
+      await page.getByRole('button', { name: 'Settings' }).click();
+    }
+  }
+
+  if (mode === 'brew') {
+    const coffee = page.getByLabel('Coffee', { exact: true }).first();
+    if ((await coffee.evaluate((el) => el.tagName)) === 'SELECT') {
+      await coffee.selectOption({ label: 'New…' });
+    }
+    await page.getByPlaceholder('Coffee name').fill('Smoke bean');
+    await page.getByPlaceholder('Coffee name').press('Enter');
+    for (let i = 0; i < 3; i++) await page.getByRole('button', { name: 'More grind' }).first().click();
+    await page.waitForTimeout(1000);
+    await shot('ready-inputs');
+    await page.getByRole('button', { name: 'Start', exact: true }).click();
+    for (const at of [20, 60, 112, 200]) {
+      await page.waitForTimeout(at * 1000 - (page.__elapsed ?? 0));
+      page.__elapsed = at * 1000;
+      await shot(`live-${at}s`);
+      if (at === 112) {
+        const ok = page.getByRole('radio', { name: 'Halfway' });
+        if (await ok.count()) await ok.first().click();
+      }
+    }
+    await page.getByRole('dialog', { name: 'How was it?' }).waitFor({ timeout: 180000 });
+    await page.waitForTimeout(3000);
+    await shot('review');
+    await page.getByRole('radio', { name: '4 stars' }).click();
+    await page.getByRole('button', { name: 'Sweet' }).click();
+    await page.locator('input[placeholder="%"]').fill(process.env.SMOKE_TDS ?? '1.30');
+    await page.waitForTimeout(300);
+    await shot('review-filled');
+    await page.getByRole('button', { name: 'Done' }).click();
+    await page.waitForTimeout(2000);
+    await shot('after-save');
+    await page.locator('.last-brew').click();
+    await page.waitForTimeout(2500);
+    await shot('history-detail');
+  }
+
+  if (mode === 'rinse') {
+    await page.getByRole('button', { name: /Rinse \d+ g/ }).click();
+    await page.waitForTimeout(3000);
+    await shot('rinse-running');
+    await page.waitForFunction(() => !document.querySelector('.rinse-card'), null, { timeout: 120000 });
+    await page.waitForTimeout(4000);
+    await shot('rinse-done');
+  }
+} finally {
+  await context.close();
+  console.log(errors.length ? errors.join('\n') : 'no page errors');
+}

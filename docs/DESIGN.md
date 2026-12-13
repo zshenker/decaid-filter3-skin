@@ -1,0 +1,323 @@
+# Filter3 skin: design
+
+A Decaid skin for brewing filter coffee with the Decent Filter3 basket and the
+Filter3 profile. Version 1 targets Filter3 only; other pour-over profiles come
+later.
+
+## Targets
+
+| Target | Layout |
+|---|---|
+| Teclast tablet on the DE1, landscape (primary) | Two columns, side navigation rail |
+| iPad / iPad mini on the DE1, landscape | Same as above |
+| Phone, any browser | One column, bottom tab bar |
+| Desktop or tablet browser | Follows width: two columns at 900 px and wider |
+
+The look follows iOS and Android conventions: system fonts, grouped cards,
+segmented controls, large touch targets (48 px), and light and dark
+modes that follow the system setting, with a manual override.
+
+## What the Filter3 brew looks like
+
+Sources: the bundled Decaid `filter3.json`, the Filter3 profile on the
+tablet, four recorded shots read from it on 2026-12-13, and Scott Rao's
+Filter3 write-ups (links at the end).
+
+- 22 g of very coarse coffee, a Filter3 paper, 3:1 pre-wet, 30 s bloom, then
+  slow-flow stages with a declining temperature. Brew time is about 4 minutes.
+- Targets from Rao: EY about 22–23 %, TDS 1.4–1.5 %. If the cup is too
+  strong, dilute with 30–40 g of water.
+- Grind is the only flow lever. Rao's check: about 100 s in, look at the
+  slurry. About 50 % up the basket is right. 60 % or more means go coarser next
+  time. Below 40 % means go finer. The notes in the bundled profile give a
+  different check: about 30 s in, 2–4 cm of water above the grounds. The skin
+  supports both and defaults to Rao's 100 s check.
+- Pressure stays at 1.3–1.8 bar on the tablet's shots. An espresso pressure
+  gauge has nothing to show here. What matters is cup weight, how fast the bed
+  drains, and which phase is running.
+
+### The profile on the tablet (reviewed 2026-12-13)
+
+The tablet runs a tuned Filter3, not the bundled one:
+
+| Step | Seconds | Flow (ml/s) tablet / bundled | Temp °C |
+|---|---:|---|---:|
+| Prewet | 15 (75 ml limit) | 4.6 / 5.0 | 94 |
+| Bloom | 30 | 0 | 94 |
+| Wet 1a | 30 | 1.2 / 1.1 | 92 |
+| Wet 1b | 30 | 1.2 / 1.1 | 92 |
+| Wet 2 | 60 | 1.2 / 1.1 | 90 |
+| Wet 3 | 100 | 1.0 / 1.1 | 88 |
+| Drawdown | 10 | 0 | 88 |
+
+Both stop conditions are present and should stay:
+
+- **Time end:** the steps add up to 275 s. When the last step finishes, the
+  profile ends.
+- **Stop at weight:** 295 g, set both as the profile's `target_weight` and
+  as the workflow's `context.targetYield`.
+
+Findings:
+
+1. **Decaid stops at weight using `context.targetYield` only.** The
+   profile's `target_weight` never stops a shot (`ShotSequencer` reads
+   `workflow.context.targetYield`). The default workflow carries an espresso
+   target of 36 g, so loading Filter3 without also setting the yield would stop
+   the brew at 36 g. The skin always writes both values together.
+2. **Weight usually wins, but the margin is small.** In three de1app shots the
+   brew hit 295 g in Wet 3, at 236–257 s, well before the 275 s time end. The
+   one shot brewed in Decaid (2026-12-13 08:28) ended on time at 285 g: first
+   drip came at 21 s instead of 9–14 s, and every phase ran about 5–30 g
+   behind. The programmed water is about 313 ml, so 295 g leaves little slack
+   for retention. The skin shows which condition will trigger first and
+   records which one did.
+3. **`beverage_type` is `espresso` on the tablet.** The bundled profile says
+   `pourover`. Decaid treats the two the same when stopping and saving a shot,
+   but other tools (Visualizer and history filters) use the label. Changing it
+   changes the profile hash. Left for the owner to decide.
+4. **Dose is never recorded.** The de1app imports store 0 g, and the Decaid
+   shot stored the 18 g workflow default. TDS, EY and rating are 0 on every
+   one of about 1,330 Filter3 shots. Logging has to take almost no effort, or
+   it won't happen.
+5. **The machine's volume estimate is unreliable for this profile.** The
+   Decaid shot reported 242 ml of water against 285 g in the cup. The skin
+   uses the scale, not machine volume, for anything shown as output.
+
+## Screens
+
+Every element has to earn its place. The status bar shows exceptions only;
+each screen has one primary action; labels are as short as the meaning allows.
+
+### Status bar
+
+Water temperature now and target. Tank percentage, adding "Refill" or "1 brew
+left" only when it matters. Chips appear for "Not connected", "Asleep",
+"Heating", "Rinsing", "Busy", "Needs attention", "No scale", and a scale battery
+at 20 % or below. Nothing shows when all is well.
+
+### Brew (home)
+
+Two columns on the tablet: a control card on the left and the chart on the
+right. One column on a phone.
+
+**Ready** (left card):
+
+- Scale weight with Tare.
+- Coffee (recent names, or New…), Dose (step 0.5 g, with the ratio to the stop
+  weight as a hint) and Grind. These write straight to the workflow context, so
+  Decaid saves them with the shot.
+- "Press COFFEE to start" on a machine with a group-head controller (the
+  tablet's DE1Pro has one: Decaid cannot start a brew remotely, see
+  `doc/device-notes/de1.md`), or a Start button otherwise. When the machine is
+  not ready, this line becomes "Asleep" with Wake, "Heating 78° / 94°", "Busy"
+  or "Refill the water tank."
+- "Rinse 50 g", shown only when the machine is ready and Filter3 is loaded.
+
+**Chart** (right): the last brew as a grey ghost line, phase bands labelled
+along the top, the stop-weight line and the time-end line. Below it, one
+tappable caption: "Last: 3:39 PM · 18.0 g · grind 6.5 · 295 g in 3:59 ·
+★★★★ · TDS 1.42", which opens that brew in History. Under it, "Next: grind
+finer" or "Next: grind coarser" when the last review suggests a change.
+
+**Brewing** (left card, in order):
+
+1. Cup weight (72 px) with the timer beside it, then progress to the stop
+   weight.
+2. The current phase and the time left in it: "Wet 3 · 1:12 left".
+3. After 60 % of the time end, a projection: "Done ~3:51", or in amber
+   "Ends 4:35, short of 295 g". Earlier projections were misleading, so none
+   is shown.
+4. "High pressure: bed may be clogging" above 2.5 bar. Pressure is otherwise
+   not shown: it stays at 1.3–1.8 bar on this profile.
+5. The slurry check at the configured time: "About halfway up is right."
+   (100 s) or "2–4 cm of water above the grounds." (30 s), with Low, Halfway
+   (or Right) and High. Once answered it collapses to "Slurry: OK".
+6. Stop, tinted red, at the bottom.
+
+The chart keeps the last brew's ghost under the live trace and tints the
+current phase band. On a desktop, hovering shows "2:41 · 186 g · 1.4 g/s".
+
+**Rinse** replaces both columns with one card: "12 / 50 g", a progress bar
+and Stop (or Cancel before it starts, with "Cup on scale, then press
+COFFEE."). Then "Back to Filter3…". If restoring fails: "Couldn't switch back
+to Filter3." with Load Filter3.
+
+**Banners**, one at a time: "Can't reach Decaid." with Retry (plus "Check the
+address in Settings." in a browser); "X is loaded." with Load Filter3;
+"Stop weight is 36 g, not 295 g." with "Use 295 g".
+
+**Review** opens as a sheet when a Filter3 brew ends. The measured metrics are
+already saved by then, so the sheet only asks for what a person knows:
+
+- "How was it?", with a badge only for "Ended on time" or "Stopped by hand".
+- Stars first, focused.
+- Yield, Time, Ratio.
+- One summary row, "Coffee · 18.0 g · grind 6.5", with Edit for corrections.
+- Slurry (pre-filled from the live check), TDS with "Aim 1.4–1.5" (or the EY
+  once entered) and Measure when a refractometer is connected, taste chips,
+  one-line notes.
+- A sticky footer with the advice and Done. The backdrop and Escape do
+  nothing: Done is the only exit, and it never loses data because nothing is
+  required.
+
+### History
+
+Grouped by day (Today, Yesterday, Dec 11), newest first, loading more on
+scroll. Each row: time, coffee and grind, "295 g · 1:16.4", brew time with an
+amber "On time" badge when the time end stopped it, stars and TDS. Missing
+values stay blank. A brew opens the chart, "Weight by phase", first drip, Wet 3
+drain against the set flow, peak pressure, and the same review form with Save.
+
+### Settings
+
+- Brewing: grinder, grind step (0.1, 0.5, 1), slurry check (Off, 30 s, 100 s).
+- Rinse: amount.
+- Water tank: "Full tank" with "Set to now" and Reset, so the percentage
+  matches the actual tank.
+- Appearance: System, Light, Dark.
+- Connection, only when the page is opened outside Decaid.
+- Profile, last: Stop at weight (writes `context.targetYield` and the
+  profile's `target_weight` together), then a table of step time, flow and
+  temperature, with "Ends 4:35 · 313 ml" below. Edits show a sticky Revert /
+  Save bar.
+
+Deferred: a list-detail History layout for desktop, and keyboard shortcuts
+(such as T to tare).
+
+## What to track
+
+The aim is to answer "what do I change next time?" with as few taps as
+possible.
+
+Measured automatically and saved under `annotations.extras.filter3` as soon as
+the shot record exists, so history shows trends without downloading every
+trace:
+
+| Field | Why |
+|---|---|
+| `brewTimeS` | Overall extraction time; the time end caps it |
+| `stopReason` | `weight`, `time` or `manual`. Ending on time means the bed held water (grind too fine, or too much coffee) |
+| `firstDripS` | Seconds to 2 g in the cup. A cheap proxy for bed and paper resistance |
+| `phaseWeights` | Cup weight at the end of each step; shows where a brew fell behind |
+| `drainRateWet3` | Mean weight flow in Wet 3 against the programmed flow: above it the bed is draining a backlog, at it the bed is at equilibrium |
+| `peakPressureBar` | Bed resistance and clogging |
+| `slurry` | The live slurry check: low, ok or high |
+
+Entered on the review sheet:
+
+| Field | Stored in |
+|---|---|
+| Coffee, dose, grind | `workflow.context.coffeeName`, `targetDoseWeight`, `grinderSetting`, `grinderModel`; dose also in `annotations.actualDoseWeight` |
+| TDS (%), optional | `annotations.drinkTds`; EY = TDS × yield ÷ dose, in `drinkEy` |
+| Rating, 1–5 stars | `annotations.enjoyment` (stars × 2; Decaid uses 0–10) |
+| Taste | `extras.filter3.taste`: sweet, clean, sour, bitter, weak, strong, muddy, astringent |
+| Notes | `annotations.espressoNotes` |
+
+Beans and grinders are not tracked through Decaid's bean and grinder records:
+the owner logs those in Beanconqueror, so the skin keeps a plain coffee name
+and grind setting that line up with it.
+
+### Grind advice
+
+An analysis of 1,330 past Filter3 brews, matched to their Beanconqueror entries
+(`analysis/`), found:
+
+- One 0.1 step on the EG-1 changes EY by about 0.05 %. Brew-to-brew noise at an
+  unchanged grind is about 0.6 % EY.
+- Machine signals barely respond to grind. They explain about 2.5 % of EY
+  variation within a bean. Only two are useful flags:
+  - under 60 g at 100 s points to high EY;
+  - reaching the stop weight before 3:30 points to low EY.
+- Ending on time is not under-extraction: such brews average +0.5 % EY.
+- Rao's TDS 1.4–1.5 doesn't fit a 22 g, ~305 g cup. The review's TDS hint is
+  derived from the 22–23 % EY band, the dose and the cup weight instead.
+- de1app stops about 1.6 g short of the stop weight, so a final weight within
+  4 g of it, before the time end, counts as a weight stop.
+
+The advice (`src/domain/advice.ts`) uses a small per-bean model.
+
+- **State.** The model estimates the EY a bean gives at its first grind
+  setting, with an uncertainty. It assumes −0.5 % EY per grind unit coarser,
+  starts a new bean at 22 % ± 1, uses a per-brew noise variance of 0.81, and
+  adds 0.02 variance per day.
+- **Advice at the current grind.** It suggests no change when the predicted
+  EY is within 0.5 of 22.5, or when the error is less than one standard
+  deviation. Otherwise it suggests up to 0.5 finer or coarser, with medium or
+  high confidence.
+- **History.** The estimate is rebuilt from the coffee's saved brews in
+  Decaid, so TDS added later in History counts. The Ready screen recomputes
+  the advice from whatever grind is set, so a change already made is credited.
+- **Before a bean has an EY,** the advice falls back to the brew signals with
+  low confidence ("Next: try finer"): the two flags above, ending on time,
+  the slurry check and taste.
+
+A back-test on brews after the April 2026 burr change, with the model fitted
+on the brews before it:
+
+- It predicted the next brew's EY to within 0.62 on average, against 0.76 for
+  "same as last brew".
+- When confident, it agreed with the owner's own grind changes 76–78 % of the
+  time.
+
+The parameters are aggregate statistics; the brew data itself stays out of
+the repository (`analysis/data/` is ignored).
+
+## Rinse
+
+One button runs a fixed-output rinse through the basket, then returns to
+Filter3.
+
+1. Save the current workflow to the Decaid key-value store
+   (`filter3-skin/rinse-restore`) before changing anything, so a reload or crash
+   can still restore it.
+2. Load a one-step rinse profile (`beverage_type: cleaning`, flow 4 ml/s,
+   92 °C, a 60 ml volume limit and a 30 s backstop) with
+   `context.targetYield = 50` and `context.targetWaterVolume = 50`. Decaid stops
+   at 50 g with a scale, or at 50 ml of machine volume if the scale drops out.
+   Cleaning brews are not saved to history.
+3. On a machine with a group-head controller, prompt to press COFFEE. Otherwise
+   request the `espresso` state.
+4. When the shot-state feed reports `finished`, or the machine returns to idle,
+   restore the saved workflow and clear the marker. Cancel restores it
+   straight away.
+5. At start-up, if the marker exists and the machine is not brewing, restore it.
+
+## Data sources
+
+| Need | Endpoint |
+|---|---|
+| Machine telemetry, about 10 Hz | `ws /ws/v1/machine/snapshot` |
+| Cup weight and flow | `ws /ws/v1/scale/snapshot` |
+| Shot phase and stop reason | `ws /ws/v1/machine/shotState` |
+| Workflow changes from any source | `ws /ws/v1/app/events` |
+| Workflow | `GET/PUT /api/v1/workflow` |
+| Group-head controller | `GET /api/v1/machine/info` (`GHC`) |
+| Start or stop | `PUT /api/v1/machine/state/{espresso,idle}` |
+| Tare | `PUT /api/v1/scale/tare` |
+| History | `GET /api/v1/shots?profileTitle=Filter3`, `GET/PUT /api/v1/shots/{id}` |
+| Beans, grinders | `/api/v1/beans`, `/api/v1/grinders` |
+| Skin state | `/api/v1/store/filter3-skin/*` (survives a change of skin origin) |
+| Water level | `ws /ws/v1/machine/waterLevels` |
+
+The gateway is the page's host on port 8080 when Decaid serves the skin. In a
+browser it comes from `?gateway=host:port`, then from Settings.
+
+## Development and testing
+
+- Pure logic (profile timeline, metrics, advice, rinse profile) has Vitest
+  unit tests.
+- Runtime checks use a local Decaid in replay mode, which replays a recorded
+  Filter3 brew:
+  `scripts/sb-dev.sh start --platform macos --real --dart-define simulate=replay --preferred-machine-id MockReplayDe1`.
+  The replay recording numbers its frames from 1 where the DE1 numbers them
+  from 0, so phase labels in replay are one step ahead. Real brews are not
+  affected.
+- Nothing writes to the tablet or the DE1 without the owner's approval.
+
+## Sources
+
+- Bundled profile: `assets/defaultProfiles/filter3.json` in decentespresso/decaid
+- [Scott Rao makes Filter3 coffee](https://decentespresso.com/blog/scott_rao_makes_filter3_coffee_)
+- [Filter3 basket explained](https://decentespresso.com/blog/filter3_basket_explained_with_kaffee_macher_and_scott_rao)
+- [Filter3 basket (Scott Rao)](https://www.scottrao.com/products/filter3-basket)
+- [Decent filter basket](https://decentespresso.com/filter_basket)

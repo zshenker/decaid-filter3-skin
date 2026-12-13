@@ -1,0 +1,505 @@
+import { batch, computed, signal } from '@preact/signals';
+import { DecaidClient } from '../api/client';
+import { gatewayFor, resolveGatewayHost } from '../api/gateway';
+import { openSocket, type SocketHandle } from '../api/socket';
+import type {
+  MachineInfo,
+  MachineSnapshot,
+  ScaleSnapshot,
+  ShotAnnotations,
+  ShotMeasurement,
+  ShotRecord,
+  ShotStateEvent,
+  WaterLevels,
+  Workflow,
+  WorkflowContext,
+} from '../api/types';
+import type { SlurryCheck } from '../domain/advice';
+import { computeMetrics, samplesFrom, type BrewMetrics, type Sample } from '../domain/metrics';
+import { FILTER3_TITLE, isFilter3, num, phasesOf, programmedWaterMl, stopWeightOf, timeEndS } from '../domain/profile';
+import { isRinseWorkflow, restorePatch, rinseWorkflowPatch, type RinseStage } from '../domain/rinse';
+import { mergePrefs, type BrewMemory, type Prefs } from './prefs';
+
+export const gatewayHost = signal(resolveGatewayHost());
+export const client = computed(() => new DecaidClient(gatewayFor(gatewayHost.value)));
+
+export const apiOnline = signal(false);
+export const machine = signal<MachineSnapshot | null>(null);
+export const machineInfo = signal<MachineInfo | null>(null);
+export const scale = signal<ScaleSnapshot | null>(null);
+export const scaleConnected = signal(false);
+export const waterLevels = signal<WaterLevels | null>(null);
+export const workflow = signal<Workflow | null>(null);
+export const prefs = signal<Prefs>(mergePrefs(null));
+export const memory = signal<BrewMemory>({});
+export const lastError = signal<string | null>(null);
+
+export interface BrewSession {
+  shotId: string | null;
+  kind: 'filter3' | 'rinse' | 'other';
+  startedAt: number;
+  samples: Sample[];
+  stopReason: string | null;
+  finished: boolean;
+  workflow: Workflow | null;
+}
+
+export const session = signal<BrewSession | null>(null);
+
+export interface LastBrew {
+  shotId: string | null;
+  timestamp: string;
+  samples: Sample[];
+  metrics: BrewMetrics;
+  workflow: Workflow;
+  annotations: ShotAnnotations | null;
+}
+
+export const lastBrew = signal<LastBrew | null>(null);
+export const reviewOpen = signal(false);
+export const slurryAnswer = signal<SlurryCheck | null>(null);
+export const rinseStage = signal<RinseStage>('idle');
+
+export const phases = computed(() => (workflow.value ? phasesOf(workflow.value.profile) : []));
+export const isFilter3Loaded = computed(() => isFilter3(workflow.value?.profile));
+export const stopWeight = computed(() => (workflow.value ? stopWeightOf(workflow.value) : 0));
+export const timeEnd = computed(() => (workflow.value ? timeEndS(workflow.value.profile) : 0));
+export const filter3WaterMl = signal(330);
+
+export type MachineMode = 'offline' | 'asleep' | 'heating' | 'ready' | 'brewing' | 'rinsing' | 'busy' | 'attention';
+
+export const machineMode = computed<MachineMode>(() => {
+  const snap = machine.value;
+  if (!apiOnline.value || !snap) return 'offline';
+  if (rinseStage.value !== 'idle') return 'rinsing';
+  if (session.value && !session.value.finished) return 'brewing';
+  switch (snap.state.state) {
+    case 'sleeping':
+      return 'asleep';
+    case 'heating':
+    case 'preheating':
+    case 'booting':
+      return 'heating';
+    case 'idle':
+      return 'ready';
+    case 'espresso':
+      return 'brewing';
+    case 'needsWater':
+    case 'error':
+      return 'attention';
+    default:
+      return 'busy';
+  }
+});
+
+export const brewInputs = computed(() => {
+  const ctx = workflow.value?.context ?? {};
+  const dose = ctx.targetDoseWeight && ctx.targetDoseWeight > 0 ? ctx.targetDoseWeight : (memory.value.doseG ?? prefs.value.defaultDoseG);
+  return {
+    coffeeName: ctx.coffeeName ?? '',
+    doseG: dose,
+    grindSetting: ctx.grinderSetting ?? memory.value.grindSetting ?? '',
+  };
+});
+
+let sockets: SocketHandle[] = [];
+let finishTimer: ReturnType<typeof setTimeout> | undefined;
+
+export async function start(): Promise<void> {
+  stop();
+  const api = client.value;
+  const ws = api.gateway.ws;
+  sockets = [
+    openSocket<MachineSnapshot>({
+      url: `${ws}/ws/v1/machine/snapshot`,
+      onMessage: onMachine,
+      onOpenChange: (open) => {
+        apiOnline.value = open;
+        if (open) void refresh();
+      },
+    }),
+    openSocket<ScaleSnapshot | { status: string }>({
+      url: `${ws}/ws/v1/scale/snapshot`,
+      onMessage: (message) => {
+        if ('status' in message) {
+          scaleConnected.value = message.status === 'connected';
+          if (!scaleConnected.value) scale.value = null;
+          return;
+        }
+        batch(() => {
+          scaleConnected.value = true;
+          scale.value = message;
+        });
+      },
+    }),
+    openSocket<ShotStateEvent>({ url: `${ws}/ws/v1/machine/shotState`, onMessage: onShotEvent }),
+    openSocket<WaterLevels>({ url: `${ws}/ws/v1/machine/waterLevels`, onMessage: (m) => (waterLevels.value = m) }),
+    openSocket<{ event: string; data?: { workflow?: Workflow } }>({
+      url: `${ws}/ws/v1/app/events`,
+      onMessage: (frame) => {
+        if ((frame.event === 'workflow.snapshot' || frame.event === 'workflow.updated') && frame.data?.workflow) {
+          workflow.value = frame.data.workflow;
+        }
+      },
+    }),
+  ];
+}
+
+export function stop(): void {
+  sockets.forEach((s) => s.close());
+  sockets = [];
+}
+
+export function retry(): void {
+  void start();
+}
+
+async function refresh(): Promise<void> {
+  const api = client.value;
+  try {
+    const [info, wf, storedPrefs, storedMemory] = await Promise.all([
+      api.machineInfo().catch(() => null),
+      api.workflow(),
+      api.storeGet<Partial<Prefs>>('prefs').catch(() => null),
+      api.storeGet<BrewMemory>('memory').catch(() => null),
+    ]);
+    batch(() => {
+      machineInfo.value = info;
+      workflow.value = wf;
+      prefs.value = mergePrefs(storedPrefs);
+      memory.value = storedMemory ?? {};
+    });
+    await recoverRinse();
+    if (!lastBrew.value) await loadLastBrew();
+  } catch (error) {
+    report(error);
+  }
+}
+
+async function loadLastBrew(): Promise<void> {
+  const api = client.value;
+  const page = await api.shots({ limit: 1, profileTitle: FILTER3_TITLE }).catch(() => null);
+  const latest = page?.items[0];
+  if (!latest) return;
+  const shot = await api.shot(latest.id).catch(() => null);
+  if (shot && !lastBrew.value) lastBrew.value = lastBrewFromShot(shot);
+}
+
+export function lastBrewFromShot(shot: ShotRecord): LastBrew {
+  const wf = shot.workflow;
+  const stop = stopWeightOf(wf) || num(wf.profile.target_weight);
+  return {
+    shotId: shot.id,
+    timestamp: shot.timestamp,
+    samples: samplesFrom(shot.measurements ?? []),
+    metrics: computeMetrics(shot.measurements ?? [], wf.profile, stop, shot.stopReason),
+    workflow: wf,
+    annotations: shot.annotations ?? null,
+  };
+}
+
+function onMachine(snap: MachineSnapshot): void {
+  machine.value = snap;
+  const current = session.value;
+  const substate = snap.state.substate;
+  const pouring = snap.state.state === 'espresso' && (substate === 'preinfusion' || substate === 'pouring');
+
+  if ((!current || current.finished) && pouring) beginSession(null);
+  const active = session.value;
+  if (!active || active.finished) return;
+
+  if (pouring || (snap.state.state === 'espresso' && substate === 'pouringDone')) {
+    const s = scale.value;
+    active.samples.push({
+      t: (Date.parse(snap.timestamp) - active.startedAt) / 1000,
+      weight: s ? s.weight : null,
+      weightFlow: s ? s.weightFlow : null,
+      flow: snap.flow,
+      targetFlow: snap.targetFlow,
+      pressure: snap.pressure,
+      frame: snap.profileFrame,
+      mixTemp: snap.mixTemperature,
+    });
+    session.value = { ...active };
+  } else if (snap.state.state !== 'espresso' && active.samples.length > 0) {
+    clearTimeout(finishTimer);
+    finishTimer = setTimeout(() => finishSession(), 2500);
+  }
+}
+
+function onShotEvent(event: ShotStateEvent): void {
+  const current = session.value;
+  if (event.decision?.kind === 'stop' && current && !current.finished) {
+    session.value = { ...current, stopReason: event.decision.reason };
+  }
+  if ((event.state === 'preheating' || event.state === 'pouring') && event.shotId) {
+    if (!current || current.finished) beginSession(event.shotId);
+    else if (!current.shotId) session.value = { ...current, shotId: event.shotId };
+  }
+  if ((event.state === 'finished' || event.event === 'terminal') && current && !current.finished) {
+    if (!current.shotId || current.shotId === event.shotId) {
+      if (event.decision?.reason) current.stopReason = current.stopReason ?? event.decision.reason;
+      finishSession();
+    }
+  }
+}
+
+function beginSession(shotId: string | null): void {
+  clearTimeout(finishTimer);
+  const wf = workflow.value;
+  const kind = isRinseWorkflow(wf) ? 'rinse' : isFilter3(wf?.profile) ? 'filter3' : 'other';
+  batch(() => {
+    session.value = {
+      shotId,
+      kind,
+      startedAt: Date.parse(machine.value?.timestamp ?? new Date().toISOString()),
+      samples: [],
+      stopReason: null,
+      finished: false,
+      workflow: wf,
+    };
+    slurryAnswer.value = null;
+    if (kind === 'rinse') rinseStage.value = 'running';
+  });
+}
+
+function asMeasurements(startedAt: number, samples: Sample[]): ShotMeasurement[] {
+  return samples.map((s) => ({
+    machine: {
+      timestamp: new Date(startedAt + s.t * 1000).toISOString(),
+      state: { state: 'espresso', substate: 'pouring' },
+      flow: s.flow,
+      pressure: s.pressure,
+      targetFlow: s.targetFlow,
+      targetPressure: 0,
+      mixTemperature: s.mixTemp,
+      groupTemperature: 0,
+      targetMixTemperature: 0,
+      targetGroupTemperature: 0,
+      profileFrame: s.frame,
+      steamTemperature: 0,
+    },
+    scale: s.weight == null ? null : { timestamp: '', weight: s.weight, weightFlow: s.weightFlow ?? 0 },
+  }));
+}
+
+function finishSession(): void {
+  clearTimeout(finishTimer);
+  const current = session.value;
+  if (!current || current.finished) return;
+  const done = { ...current, finished: true };
+  session.value = done;
+
+  if (done.kind === 'rinse') {
+    void restoreAfterRinse();
+    return;
+  }
+  if (done.kind !== 'filter3' || !done.workflow || done.samples.length <= 10) {
+    session.value = null;
+    return;
+  }
+  const wf = done.workflow;
+  const metrics = computeMetrics(asMeasurements(done.startedAt, done.samples), wf.profile, stopWeightOf(wf), done.stopReason);
+  batch(() => {
+    lastBrew.value = {
+      shotId: done.shotId,
+      timestamp: new Date(done.startedAt).toISOString(),
+      samples: done.samples,
+      metrics,
+      workflow: wf,
+      annotations: null,
+    };
+    session.value = null;
+    reviewOpen.value = true;
+  });
+  void saveAutomaticMetrics(done.shotId, metrics, slurryAnswer.value);
+}
+
+async function saveAutomaticMetrics(shotId: string | null, metrics: BrewMetrics, slurry: SlurryCheck | null) {
+  try {
+    const id = shotId ?? (await findPersistedShotId());
+    if (!id) return;
+    const current = lastBrew.value;
+    if (current && current.metrics === metrics) lastBrew.value = { ...current, shotId: id };
+    await client.value.updateShot(id, { annotations: { extras: { filter3: { ...metrics, slurry } } } });
+  } catch (error) {
+    report(error);
+  }
+}
+
+export async function findPersistedShotId(): Promise<string | null> {
+  for (let attempt = 0; attempt < 10; attempt++) {
+    const page = await client.value.shots({ limit: 1, profileTitle: FILTER3_TITLE }).catch(() => null);
+    const shot = page?.items[0];
+    if (shot && Date.now() - Date.parse(shot.timestamp) < 15 * 60 * 1000) return shot.id;
+    await new Promise((r) => setTimeout(r, 1500));
+  }
+  return null;
+}
+
+export async function updateWorkflow(patch: Partial<Workflow>): Promise<void> {
+  try {
+    workflow.value = await client.value.updateWorkflow(patch);
+  } catch (error) {
+    report(error);
+    throw error;
+  }
+}
+
+export async function setBrewInputs(patch: { coffeeName?: string; doseG?: number; grindSetting?: string }): Promise<void> {
+  const ctx = workflow.value?.context ?? {};
+  const next: WorkflowContext = { ...ctx };
+  if (patch.coffeeName !== undefined) next.coffeeName = patch.coffeeName || null;
+  if (patch.doseG !== undefined) next.targetDoseWeight = patch.doseG;
+  if (patch.grindSetting !== undefined) {
+    next.grinderSetting = patch.grindSetting || null;
+    next.grinderModel = ctx.grinderModel ?? prefs.value.grinderModel;
+  }
+  await updateWorkflow({ context: next }).catch(() => undefined);
+  const recent = memory.value.recentCoffees ?? [];
+  await saveMemory({
+    ...memory.value,
+    doseG: patch.doseG ?? memory.value.doseG,
+    grindSetting: patch.grindSetting ?? memory.value.grindSetting,
+    coffeeName: patch.coffeeName ?? memory.value.coffeeName,
+    recentCoffees: patch.coffeeName ? [patch.coffeeName, ...recent.filter((c) => c !== patch.coffeeName)].slice(0, 6) : recent,
+  });
+}
+
+export async function savePrefs(next: Prefs): Promise<void> {
+  prefs.value = next;
+  try {
+    await client.value.storeSet('prefs', next);
+  } catch (error) {
+    report(error);
+  }
+}
+
+export async function saveMemory(next: BrewMemory): Promise<void> {
+  memory.value = next;
+  try {
+    await client.value.storeSet('memory', next);
+  } catch (error) {
+    report(error);
+  }
+}
+
+export async function stopShot(): Promise<void> {
+  try {
+    await client.value.requestState('idle');
+  } catch (error) {
+    report(error);
+  }
+}
+
+export const wake = stopShot;
+
+export async function startBrew(): Promise<void> {
+  try {
+    await client.value.requestState('espresso');
+  } catch (error) {
+    report(error);
+  }
+}
+
+export async function tare(): Promise<void> {
+  try {
+    await client.value.tare();
+  } catch (error) {
+    report(error);
+  }
+}
+
+const LAST_FILTER3_KEY = 'last-filter3';
+let lastSavedFilter3 = '';
+
+export function rememberFilter3(wf: Workflow | null): void {
+  if (!wf || !isFilter3(wf.profile)) return;
+  filter3WaterMl.value = Math.round(programmedWaterMl(wf.profile));
+  const snapshot = JSON.stringify({ profile: wf.profile, targetYield: wf.context?.targetYield ?? 0 });
+  if (snapshot === lastSavedFilter3) return;
+  lastSavedFilter3 = snapshot;
+  void client.value.storeSet(LAST_FILTER3_KEY, JSON.parse(snapshot)).catch(report);
+}
+
+export async function loadFilter3(): Promise<void> {
+  const api = client.value;
+  try {
+    const remembered = await api.storeGet<{ profile: Workflow['profile']; targetYield: number }>(LAST_FILTER3_KEY);
+    let profile = remembered?.profile ?? null;
+    let targetYield = remembered?.targetYield ?? 0;
+    if (!profile) {
+      const candidates = (await api.profiles()).filter((p) => isFilter3(p.profile));
+      candidates.sort(
+        (a, b) => Number(!!a.isDefault) - Number(!!b.isDefault) || (b.updatedAt ?? '').localeCompare(a.updatedAt ?? ''),
+      );
+      profile = candidates[0]?.profile ?? null;
+      targetYield = num(profile?.target_weight);
+    }
+    if (!profile) throw new Error('No Filter3 profile in Decaid. Restore it from the default profiles.');
+    await updateWorkflow({
+      profile,
+      context: { ...(workflow.value?.context ?? {}), targetYield, targetWaterVolume: null },
+    });
+    if (rinseStage.value === 'error') rinseStage.value = 'idle';
+  } catch (error) {
+    report(error);
+  }
+}
+
+const RINSE_KEY = 'rinse-restore';
+
+export async function startRinse(): Promise<void> {
+  const wf = workflow.value;
+  if (!wf || rinseStage.value !== 'idle' || machineMode.value !== 'ready') return;
+  const api = client.value;
+  rinseStage.value = 'loading';
+  try {
+    if (!isRinseWorkflow(wf)) await api.storeSet(RINSE_KEY, { profile: wf.profile, context: wf.context ?? {} });
+    workflow.value = await api.updateWorkflow(rinseWorkflowPatch(wf, prefs.value.rinse));
+    if (!machineInfo.value?.GHC) await api.requestState('espresso');
+    rinseStage.value = 'armed';
+  } catch (error) {
+    report(error);
+    await restoreAfterRinse();
+  }
+}
+
+export async function cancelRinse(): Promise<void> {
+  if (rinseStage.value === 'running') {
+    await stopShot();
+    return;
+  }
+  await restoreAfterRinse();
+}
+
+async function restoreAfterRinse(): Promise<void> {
+  const api = client.value;
+  rinseStage.value = 'restoring';
+  try {
+    const saved = await api.storeGet<Workflow>(RINSE_KEY);
+    if (saved?.profile) {
+      workflow.value = await api.updateWorkflow(restorePatch(saved));
+      await api.storeDelete(RINSE_KEY);
+    } else if (isRinseWorkflow(workflow.value)) {
+      throw new Error("Couldn't switch back to Filter3.");
+    }
+    rinseStage.value = 'idle';
+    if (session.value?.kind === 'rinse') session.value = null;
+  } catch (error) {
+    report(error);
+    rinseStage.value = 'error';
+  }
+}
+
+async function recoverRinse(): Promise<void> {
+  const brewing = machine.value?.state.state === 'espresso';
+  if (brewing || rinseStage.value !== 'idle') return;
+  const saved = await client.value.storeGet<Workflow>(RINSE_KEY).catch(() => null);
+  if (saved?.profile || isRinseWorkflow(workflow.value)) await restoreAfterRinse();
+}
+
+export function report(error: unknown): void {
+  lastError.value = error instanceof Error ? error.message : String(error);
+  console.error(error);
+}

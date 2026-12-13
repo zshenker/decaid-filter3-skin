@@ -1,0 +1,148 @@
+import type {
+  Bean,
+  BeanBatch,
+  Grinder,
+  MachineInfo,
+  Profile,
+  ShotAnnotations,
+  ShotPage,
+  ShotRecord,
+  Workflow,
+} from './types';
+import type { Gateway } from './gateway';
+
+export class ApiError extends Error {
+  readonly status: number;
+  readonly body: string;
+
+  constructor(status: number, body: string, path: string) {
+    super(`${path} failed with ${status}: ${body.slice(0, 200)}`);
+    this.status = status;
+    this.body = body;
+  }
+}
+
+export interface SensorInfo {
+  id: string;
+  name: string;
+  vendor?: string;
+  dataChannels?: { key: string; type: string; unit?: string }[];
+  commands?: { id: string; name?: string }[];
+}
+
+export class DecaidClient {
+  readonly gateway: Gateway;
+
+  constructor(gateway: Gateway) {
+    this.gateway = gateway;
+  }
+
+  private async request<T>(path: string, init: RequestInit = {}, timeoutMs = 10000): Promise<T> {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      const response = await fetch(`${this.gateway.http}${path}`, {
+        ...init,
+        signal: controller.signal,
+        headers: init.body ? { 'Content-Type': 'application/json', ...init.headers } : init.headers,
+      });
+      const text = await response.text();
+      if (!response.ok) throw new ApiError(response.status, text, path);
+      return (text ? JSON.parse(text) : null) as T;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  private send<T>(method: string, path: string, body?: unknown): Promise<T> {
+    return this.request<T>(path, { method, body: body === undefined ? undefined : JSON.stringify(body) });
+  }
+
+  workflow(): Promise<Workflow> {
+    return this.request('/api/v1/workflow');
+  }
+
+  updateWorkflow(patch: Partial<Workflow>): Promise<Workflow> {
+    return this.send('PUT', '/api/v1/workflow', patch);
+  }
+
+  machineInfo(): Promise<MachineInfo> {
+    return this.request('/api/v1/machine/info');
+  }
+
+  requestState(state: 'espresso' | 'idle' | 'sleep'): Promise<unknown> {
+    return this.send('PUT', `/api/v1/machine/state/${state}`);
+  }
+
+  tare(): Promise<unknown> {
+    return this.send('PUT', '/api/v1/scale/tare');
+  }
+
+  shots(params: { limit?: number; offset?: number; profileTitle?: string; coffeeName?: string }): Promise<ShotPage> {
+    const query = new URLSearchParams();
+    for (const [key, value] of Object.entries(params)) {
+      if (value !== undefined && value !== '') query.set(key, String(value));
+    }
+    return this.request(`/api/v1/shots?${query}`);
+  }
+
+  shot(id: string): Promise<ShotRecord> {
+    return this.request(`/api/v1/shots/${encodeURIComponent(id)}`, {}, 20000);
+  }
+
+  latestShot(): Promise<ShotRecord> {
+    return this.request('/api/v1/shots/latest', {}, 20000);
+  }
+
+  updateShot(
+    id: string,
+    patch: { annotations?: ShotAnnotations; workflow?: Partial<Workflow> },
+  ): Promise<ShotRecord> {
+    return this.send('PUT', `/api/v1/shots/${encodeURIComponent(id)}`, patch);
+  }
+
+  profiles(): Promise<{ id: string; profile: Profile; isDefault?: boolean; updatedAt?: string }[]> {
+    return this.request('/api/v1/profiles?includeHidden=true');
+  }
+
+  beans(): Promise<Bean[]> {
+    return this.request('/api/v1/beans');
+  }
+
+  batches(beanId: string): Promise<BeanBatch[]> {
+    return this.request(`/api/v1/beans/${encodeURIComponent(beanId)}/batches`);
+  }
+
+  grinders(): Promise<Grinder[]> {
+    return this.request('/api/v1/grinders');
+  }
+
+  sensors(): Promise<{ name: string; info: SensorInfo }[]> {
+    return this.request('/api/v1/sensors');
+  }
+
+  executeSensor(id: string, commandId: string): Promise<{ result?: Record<string, unknown> }> {
+    return this.request(
+      `/api/v1/sensors/${encodeURIComponent(id)}/execute`,
+      { method: 'POST', body: JSON.stringify({ commandId, params: {} }) },
+      30000,
+    );
+  }
+
+  async storeGet<T>(key: string): Promise<T | null> {
+    try {
+      return await this.request<T>(`/api/v1/store/filter3-skin/${encodeURIComponent(key)}`);
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 404) return null;
+      throw error;
+    }
+  }
+
+  storeSet(key: string, value: unknown): Promise<unknown> {
+    return this.send('POST', `/api/v1/store/filter3-skin/${encodeURIComponent(key)}`, value);
+  }
+
+  storeDelete(key: string): Promise<unknown> {
+    return this.send('DELETE', `/api/v1/store/filter3-skin/${encodeURIComponent(key)}`);
+  }
+}

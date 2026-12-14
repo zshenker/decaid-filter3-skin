@@ -19,7 +19,7 @@ export interface Prefs {
 export const DEFAULT_PREFS: Prefs = {
   defaultDoseG: 22,
   defaultGrind: 2,
-  grinderModel: 'Weber EG-1',
+  grinderModel: 'Weber EG-1 ULF',
   grindStep: 0.1,
   slurryCheckS: 0,
   rinse: DEFAULT_RINSE,

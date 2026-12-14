@@ -251,6 +251,21 @@ try {
     const during = await call('GET', '/api/v1/workflow');
     console.log('after a new screen opened:', during.profile.title, '| rinse card shown:', await page.locator('.rinse-card').isVisible());
     await shot('rinse-adopted');
+    const more = page.locator('.rinse-card').getByRole('button', { name: 'More rinse water' });
+    await more.click();
+    await more.click();
+    await page.locator('.rinse-card').getByRole('button', { name: 'Less rinse water' }).click();
+    await page.waitForTimeout(1500);
+    const adjusted = await call('GET', '/api/v1/workflow');
+    console.log(
+      'after + + −:',
+      (await page.locator('.rinse-card .stat').innerText()).replace(/\s+/g, ' '),
+      '| workflow targetYield',
+      adjusted.context.targetYield,
+      '| volume limit',
+      adjusted.profile.steps[0].volume,
+    );
+    await shot('rinse-adjusted');
     await page.getByRole('button', { name: 'Cancel' }).click();
     await page.waitForTimeout(2000);
     const after = await call('GET', '/api/v1/workflow');

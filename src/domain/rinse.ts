@@ -20,6 +20,14 @@ export function rinseTemperatureC(settings: RinseSettings, filter3: Profile | un
 
 export const RINSE_TITLE = 'Filter3 rinse';
 
+export const RINSE_STEP_G = 10;
+export const RINSE_MIN_G = 20;
+export const RINSE_MAX_G = 200;
+
+export function stepRinseAmount(amountG: number, direction: 1 | -1): number {
+  return Math.min(RINSE_MAX_G, Math.max(RINSE_MIN_G, amountG + direction * RINSE_STEP_G));
+}
+
 export function rinseProfile(settings: RinseSettings, temperatureC = settings.temperatureC): Profile {
   const volumeLimit = Math.round(settings.amountG * 1.2);
   const backstopS = Math.ceil((settings.amountG / settings.flowMlS) * 2.5);

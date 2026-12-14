@@ -3,7 +3,8 @@ import { adviceLabel, type SlurryCheck } from '../../domain/advice';
 import { dispensedMl, projectStop, type Sample } from '../../domain/metrics';
 import { phaseAt, stopConditionMismatch, withStopWeight } from '../../domain/profile';
 import { temperatureReading } from '../../domain/machine';
-import { isRinseWorkflow } from '../../domain/rinse';
+import { isRinseWorkflow, RINSE_MAX_G, RINSE_MIN_G } from '../../domain/rinse';
+import type { ComponentChildren } from 'preact';
 import {
   brewInputs,
   cancelRinse,
@@ -17,7 +18,7 @@ import {
   prefs,
   retry,
   reviewOpen,
-  savePrefs,
+  changeRinseAmount,
   rinseStage,
   scale,
   scaleConnected,
@@ -142,36 +143,38 @@ function Banners() {
   return null;
 }
 
-const RINSE_STEP_G = 10;
-const RINSE_MIN_G = 20;
-const RINSE_MAX_G = 200;
-
-function RinseButton() {
-  const p = prefs.value;
-  const amount = p.rinse.amountG;
-  const setAmount = (amountG: number) => void savePrefs({ ...p, rinse: { ...p.rinse, amountG } });
+function RinseAmountRow(props: { children: ComponentChildren; disabled?: boolean }) {
+  const amount = prefs.value.rinse.amountG;
   return (
     <div class="rinse-row">
       <button
         class="btn large"
         aria-label="Less rinse water"
-        disabled={amount <= RINSE_MIN_G}
-        onClick={() => setAmount(Math.max(RINSE_MIN_G, amount - RINSE_STEP_G))}
+        disabled={props.disabled || amount <= RINSE_MIN_G}
+        onClick={() => void changeRinseAmount(-1)}
       >
         −
       </button>
-      <button class="btn large grow" disabled={!waterCheck.value.canRinse} onClick={() => void startRinse()}>
-        <DropIcon /> Rinse <span class="num">{amount} g</span>
-      </button>
+      {props.children}
       <button
         class="btn large"
         aria-label="More rinse water"
-        disabled={amount >= RINSE_MAX_G}
-        onClick={() => setAmount(Math.min(RINSE_MAX_G, amount + RINSE_STEP_G))}
+        disabled={props.disabled || amount >= RINSE_MAX_G}
+        onClick={() => void changeRinseAmount(1)}
       >
         +
       </button>
     </div>
+  );
+}
+
+function RinseButton() {
+  return (
+    <RinseAmountRow>
+      <button class="btn large grow" disabled={!waterCheck.value.canRinse} onClick={() => void startRinse()}>
+        <DropIcon /> Rinse <span class="num">{prefs.value.rinse.amountG} g</span>
+      </button>
+    </RinseAmountRow>
   );
 }
 
@@ -182,7 +185,13 @@ function RinseStats(props: { amount: number; running: boolean }) {
   return (
     <>
       <div class="row rinse-progress">
-        <Stat label="Target" value={props.amount} unit="g" />
+        {props.running ? (
+          <Stat label="Target" value={props.amount} unit="g" />
+        ) : (
+          <RinseAmountRow disabled={rinseStage.value !== 'armed'}>
+            <Stat label="Target" value={props.amount} unit="g" />
+          </RinseAmountRow>
+        )}
         {props.running ? <Stat label="Water" value={water} unit="ml" /> : null}
         {props.running ? (
           <Stat label="Cup" value={weight == null ? '–' : Math.max(0, weight).toFixed(0)} unit="g" />

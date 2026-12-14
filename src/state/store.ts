@@ -35,6 +35,7 @@ import {
   RINSE_ARM_MS,
   rinseRecovery,
   rinseWorkflowPatch,
+  stepRinseAmount,
   type RinseRecord,
   type RinseStage,
 } from '../domain/rinse';
@@ -633,6 +634,30 @@ export async function startRinse(): Promise<void> {
   } catch (error) {
     report(error);
     await restoreAfterRinse();
+  }
+}
+
+let rinseAmountUpdate: Promise<void> = Promise.resolve();
+
+export function changeRinseAmount(direction: 1 | -1): Promise<void> {
+  const p = prefs.value;
+  const rinse = { ...p.rinse, amountG: stepRinseAmount(p.rinse.amountG, direction) };
+  if (rinse.amountG === p.rinse.amountG) return rinseAmountUpdate;
+  void savePrefs({ ...p, rinse });
+  rinseAmountUpdate = rinseAmountUpdate.then(() => applyRinseAmount());
+  return rinseAmountUpdate;
+}
+
+async function applyRinseAmount(): Promise<void> {
+  const wf = workflow.value;
+  if (rinseStage.value !== 'armed' || !wf || !isRinseWorkflow(wf)) return;
+  if (machine.value?.state.state === 'espresso') return;
+  const amountG = prefs.value.rinse.amountG;
+  if (Number(wf.context?.targetYield) === amountG) return;
+  try {
+    workflow.value = await client.value.updateWorkflow(rinseWorkflowPatch(wf, prefs.value.rinse));
+  } catch (error) {
+    report(error);
   }
 }
 

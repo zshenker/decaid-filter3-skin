@@ -84,6 +84,10 @@ fields that are still empty. It also writes the open bags (not finished, not fro
 Each brew is backed up before it is changed; `import_beanconqueror.py <host> analysis/data --restore --apply`
 undoes the imports.
 
+`scripts/peek-readonly.mjs URL OUTDIR [N]` screenshots a running skin (for example the tablet's, mid-brew) with
+every request other than GET and HEAD blocked, so the page cannot change the machine, workflow or store; it lists the
+writes it blocked. A copy opened mid-brew starts its chart at page load and shows no stage.
+
 `scripts/smoke.mjs` drives the built skin in headless Chrome and saves screenshots (`static`, `brew`, `rinse`,
 `rinse-adopt`, which arms a rinse as another screen would and reloads, `low-water`, which fakes a low tank and
 starts a brew from outside the skin, `warmup`, which replays a warm-up over a faked machine stream, `grind-default`, `saver` (as the tablet's WebView: sleep, screensaver and brightness), or `r2`, which fakes a connected

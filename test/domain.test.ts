@@ -34,6 +34,7 @@ import {
   rinseProfile,
   rinseTemperatureC,
   rinseWorkflowPatch,
+  stepRinseAmount,
 } from '../src/domain/rinse';
 
 const workflow = workflowFixture as unknown as Workflow;
@@ -248,6 +249,21 @@ describe('rinse', () => {
     expect(profile.steps).toHaveLength(1);
     expect(profile.steps[0]).toMatchObject({ flow: 4, temperature: 92, volume: 60 });
     expect(Number(profile.steps[0].seconds)).toBeGreaterThanOrEqual(30);
+  });
+
+  it('steps the rinse amount in 10 g within 20–200 g', () => {
+    expect(stepRinseAmount(50, 1)).toBe(60);
+    expect(stepRinseAmount(50, -1)).toBe(40);
+    expect(stepRinseAmount(20, -1)).toBe(20);
+    expect(stepRinseAmount(200, 1)).toBe(200);
+    expect(stepRinseAmount(55, 1)).toBe(65);
+  });
+
+  it('changes an armed rinse to a new amount at the same temperature', () => {
+    const armed = { ...workflow, ...rinseWorkflowPatch(workflow, DEFAULT_RINSE) };
+    const patch = rinseWorkflowPatch(armed, { ...DEFAULT_RINSE, amountG: 70 });
+    expect(patch.context).toMatchObject({ targetYield: 70, targetWaterVolume: 70, targetDoseWeight: 18 });
+    expect(patch.profile.steps[0]).toMatchObject({ temperature: 94, volume: 84 });
   });
 
   it("rinses at Filter3's starting temperature unless a temperature is set", () => {

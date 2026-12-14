@@ -191,7 +191,8 @@ A Filter3 brew stopped before 30 s is treated as abandoned: no review, and it
 does not replace the last brew.
 
 **Rinse** replaces both columns with one card: the target ("Target 50 g")
-from the moment it is armed, then once the rinse is running, the water
+from the moment it is armed, with − and + until it starts (each change saves
+the amount and updates the armed rinse's targets, in order), then once the rinse is running, the water
 dispensed (machine flow added up over time, with a bar towards the target)
 and the cup weight, with Stop (or Cancel before it starts, with "Press COFFEE to rinse."). Then "Back to
 Filter3…" and straight back to the home screen: no review, and the rinse never

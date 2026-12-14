@@ -29,7 +29,10 @@
   --star-off: #8e8e93;
   --focus: #0071e3;
   --chart-weight: #a35a17;
-  --chart-flow: #0a84ff;
+  --chart-flow: #257de0;
+  --chart-machine-flow: #00b894;
+  --chart-pressure: #008a17;
+  --chart-temp: #ec4647;
   --chart-ghost: rgba(60, 60, 67, 0.32);
   --chart-target: rgba(60, 60, 67, 0.5);
   --chart-grid: rgba(60, 60, 67, 0.1);
@@ -60,7 +63,10 @@
   --star-off: #636366;
   --focus: #0a84ff;
   --chart-weight: #e0954f;
-  --chart-flow: #64d2ff;
+  --chart-flow: #338ced;
+  --chart-machine-flow: #00a888;
+  --chart-pressure: #0aac23;
+  --chart-temp: #eb6263;
   --chart-ghost: rgba(235, 235, 245, 0.3);
   --chart-target: rgba(235, 235, 245, 0.5);
   --chart-grid: rgba(235, 235, 245, 0.08);
@@ -249,10 +255,9 @@ textarea {
   display: flex;
   align-items: center;
   gap: 8px;
+  flex-wrap: wrap;
   min-height: 36px;
   margin-bottom: 16px;
-  overflow-x: auto;
-  scrollbar-width: none;
 }
 
 .chip {
@@ -784,10 +789,18 @@ textarea.field {
 .chart-legend {
   display: flex;
   flex-wrap: wrap;
-  gap: 16px;
-  padding: 0 12px 8px;
+  align-items: center;
+  gap: 4px 18px;
+  min-height: 26px;
+  padding: 0 12px 0 44px;
   font-size: 13px;
   color: var(--text-2);
+}
+
+.chart-legend b {
+  margin-left: 6px;
+  font-weight: 600;
+  color: var(--text);
 }
 
 .chart-legend i {
@@ -797,6 +810,15 @@ textarea.field {
   margin-right: 6px;
   vertical-align: middle;
   border-radius: 2px;
+  background: var(--swatch);
+}
+
+.chart-legend i.dash {
+  background: repeating-linear-gradient(90deg, var(--swatch) 0 4px, transparent 4px 7px);
+}
+
+.chart-panel + .chart-panel {
+  margin-top: 2px;
 }
 
 .chart-readout {
@@ -942,12 +964,60 @@ textarea.field {
   align-items: baseline;
 }
 
-.live-card {
-  min-height: 100%;
+.live-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 28px;
+  padding: 12px 12px 12px 20px;
 }
 
-.live-card .pinned {
-  margin-top: auto;
+.live-stat {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.live-value {
+  font-size: 36px;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: -0.02em;
+}
+
+.live-unit {
+  font-size: 17px;
+  color: var(--text-2);
+  font-weight: 500;
+}
+
+.live-phase {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.live-phase .phase-now {
+  font-size: 18px;
+}
+
+.live-notes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+}
+
+.live-stop {
+  min-width: 140px;
+  min-height: 52px;
+  font-size: 17px;
+}
+
+.live-bar .slurry-prompt {
+  flex-basis: 100%;
 }
 
 .rinse-row {

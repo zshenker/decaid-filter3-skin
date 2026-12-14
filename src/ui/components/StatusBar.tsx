@@ -1,7 +1,7 @@
-import { computed } from '@preact/signals';
+
 import { temperatureReading } from '../../domain/machine';
-import { tankLabel, waterStatus } from '../../domain/water';
-import { apiOnline, filter3WaterMl, machine, machineMode, prefs, scale, scaleConnected, waterLevels } from '../../state/store';
+import { tankLabel } from '../../domain/water';
+import { apiOnline, machine, machineMode, scale, scaleConnected, tank } from '../../state/store';
 import { fixed } from '../format';
 
 const MODE_CHIP: Partial<Record<string, { text: string; tone: '' | 'warn' | 'bad' }>> = {
@@ -15,16 +15,10 @@ const MODE_CHIP: Partial<Record<string, { text: string; tone: '' | 'warn' | 'bad
 
 const LOW_BATTERY = 20;
 
-export const water = computed(() => {
-  const levels = waterLevels.value;
-  if (!levels) return null;
-  return waterStatus(levels.currentLevel, levels.refillLevel, prefs.value.tankFullMm, filter3WaterMl.value + prefs.value.rinse.amountG);
-});
-
 export function StatusBar() {
   const mode = machineMode.value;
   const snap = machine.value;
-  const w = water.value;
+  const w = tank.value;
   const modeChip = MODE_CHIP[mode];
   const temp = snap ? temperatureReading(snap, mode === 'brewing' || mode === 'rinsing') : null;
   const battery = scale.value?.battery ?? null;
@@ -45,8 +39,10 @@ export function StatusBar() {
         </span>
       ) : null}
       {apiOnline.value && !scaleConnected.value ? <span class="chip bad">No scale</span> : null}
-      {scaleConnected.value && battery != null && battery <= LOW_BATTERY ? (
-        <span class="chip warn num">Scale {battery}%</span>
+      {scaleConnected.value && battery != null ? (
+        <span class={`chip num ${battery <= LOW_BATTERY ? 'warn' : ''}`} title="Scale battery">
+          Scale {battery}%
+        </span>
       ) : null}
     </div>
   );

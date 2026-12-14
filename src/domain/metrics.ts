@@ -26,6 +26,7 @@ export interface Sample {
   pressure: number;
   frame: number;
   mixTemp: number;
+  targetMixTemp: number;
 }
 
 const FIRST_DRIP_G = 2;
@@ -49,6 +50,7 @@ export function samplesFrom(measurements: ShotMeasurement[]): Sample[] {
     pressure: m.machine.pressure,
     frame: m.machine.profileFrame,
     mixTemp: m.machine.mixTemperature,
+    targetMixTemp: m.machine.targetMixTemperature,
   }));
 }
 

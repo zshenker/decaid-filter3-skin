@@ -270,19 +270,21 @@ export function ReviewForm(props: {
             </button>
           </div>
         )}
-        <div class="list-row">
-          <span class="label">Slurry</span>
-          <Segmented<SlurryCheck>
-            label="Slurry"
-            value={draft.slurry}
-            options={[
-              { value: 'low', label: 'Low' },
-              { value: 'ok', label: 'Halfway' },
-              { value: 'high', label: 'High' },
-            ]}
-            onChange={(v) => set('slurry', draft.slurry === v ? null : v)}
-          />
-        </div>
+        {prefs.value.slurryCheckS > 0 || draft.slurry ? (
+          <div class="list-row">
+            <span class="label">Slurry</span>
+            <Segmented<SlurryCheck>
+              label="Slurry"
+              value={draft.slurry}
+              options={[
+                { value: 'low', label: 'Low' },
+                { value: 'ok', label: 'Halfway' },
+                { value: 'high', label: 'High' },
+              ]}
+              onChange={(v) => set('slurry', draft.slurry === v ? null : v)}
+            />
+          </div>
+        ) : null}
         <div class="list-row">
           <span>
             <span class="label">TDS</span>

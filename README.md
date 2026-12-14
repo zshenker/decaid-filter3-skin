@@ -9,10 +9,13 @@ browser. Light and dark modes follow the system setting.
 
 ## What it does
 
-- **Brew:** set coffee, dose and grind, then brew. While it runs: cup weight, time, the current phase and
-  time left in it, a projection of whether it reaches the stop weight before the time end, and a chart of cup
-  weight and drain rate with the last brew as a ghost line. Prompts for the slurry check at 100 s (Scott Rao)
-  or 30 s (profile notes).
+- **Brew:** set coffee, dose and grind, then brew. While it runs, a compact bar shows cup weight, time, the
+  current phase and time left in it, a projection of whether it reaches the stop weight before the time end,
+  and Stop. The rest of the screen is a chart in four stacked panels on one time axis: weight, flow (drain,
+  machine and set flow), pressure and water temperature. An optional slurry check (off by default) prompts at
+  100 s (Scott Rao) or 30 s (profile notes).
+- **Water check:** a brew the tank can't finish is flagged before it starts, and stopped as it starts when
+  started from the machine's COFFEE button (can be turned off).
 - **Review:** yield, brew time, time to first drip, Wet 3 drain rate and peak pressure are saved
   automatically. You add stars, and optionally TDS, taste and notes. With a DiFluid R2 connected to Decaid,
   a reading taken on the R2 fills TDS by itself. EY uses the cup weight after the drip finishes.
@@ -21,8 +24,8 @@ browser. Light and dark modes follow the system setting.
   the brew curve, the slurry check and taste. See [docs/DESIGN.md](docs/DESIGN.md#grind-advice).
 - **Rinse:** one button rinses the basket with a fixed amount of water (50 g by default, − and + beside it), then switches back
   to Filter3 on its own.
-- **Status:** group temperature and its target (water temperature while brewing), and tank level, with
-  warnings only when something needs attention.
+- **Status:** group temperature and its target (water temperature while brewing), tank level and the scale
+  battery, with warnings only when something needs attention.
 - **Sleep:** a Sleep button in the navigation puts the machine to sleep; it becomes Wake while asleep.
 - **Settings:** grinder, slurry-check timing, rinse amount, the tank's full level, theme, and the Filter3
   profile: stop weight (written to the profile and to Decaid's stop-at-weight together) and each step's time,
@@ -79,7 +82,8 @@ Each brew is backed up before it is changed; `import_beanconqueror.py <host> ana
 undoes the imports.
 
 `scripts/smoke.mjs` drives the built skin in headless Chrome and saves screenshots (`static`, `brew`, `rinse`,
-`rinse-adopt`, which arms a rinse as another screen would and reloads, or `r2`, which fakes a connected
+`rinse-adopt`, which arms a rinse as another screen would and reloads, `low-water`, which fakes a low tank and
+starts a brew from outside the skin, or `r2`, which fakes a connected
 refractometer). These modes write to the Decaid they point at: use a simulated instance, never the machine. In the Decaid repository, run it through `scripts/headless-chrome.sh run -- node …`.
 
 ## Licence

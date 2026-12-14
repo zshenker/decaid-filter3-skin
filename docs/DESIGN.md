@@ -94,15 +94,16 @@ Group temperature and the group target while idle ("Group 93.3° / 94°"); the
 water (mix) temperature and the step target while brewing or rinsing. The DE1
 reports a placeholder 20° mix target when not pouring, so that target is not
 shown at rest, and a target below 40° is dropped. Tank percentage, adding
-"Refill", "Too low for a brew" or "1 brew left" only when it matters.
+"Refill", "Too low for a brew" or "1 brew left" only when it matters. The
+scale's battery ("Scale 85%") whenever the scale reports one, amber at 20 % or
+below.
 
 ### Navigation rail
 
 Brew, History, Settings at the top. At the bottom, Sleep (Wake while asleep;
 disabled during a brew or rinse) and, inside the Decaid app, a button back to
-the Decaid dashboard. Chips appear for "Not connected", "Asleep",
-"Heating", "Rinsing", "Busy", "Needs attention", "No scale", and a scale battery
-at 20 % or below. Nothing shows when all is well.
+the Decaid dashboard. Status chips also appear for "Not connected", "Asleep",
+"Heating", "Rinsing", "Busy", "Needs attention" and "No scale".
 
 ### Brew (home)
 
@@ -120,33 +121,45 @@ right. One column on a phone.
   tablet's DE1Pro has one: Decaid cannot start a brew remotely, see
   `doc/device-notes/de1.md`), or a Start button otherwise. When the machine is
   not ready, this line becomes "Asleep" with Wake, "Heating 78° / 94°", "Busy"
-  or "Refill the water tank."
+  or "Refill the water tank." When the usable water (above the DE1's refill
+  point) is less than the Filter3 profile's programmed water, it becomes "Not
+  enough water to finish a brew: about 118 ml short. Refill the tank." and
+  Start is not offered. See *Water check*.
 - "− Rinse 50 g +", shown only when the machine is ready and Filter3 is loaded.
   The arrows change the rinse amount in 10 g steps (20–200 g) and save it.
 
-**Chart** (right): the last brew as a grey ghost line, phase bands labelled
-along the top, the stop-weight line and the time-end line. Below it, one
-tappable caption: "Last: 3:39 PM · 18.0 g · grind 6.5 · 295 g in 3:59 ·
-★★★★ · TDS 1.42", which opens that brew in History. Under it, "Next: grind
-finer" or "Next: grind coarser" when the last review suggests a change.
+**Chart** (right): the last brew in full, with the same panels as during a
+brew. Below it, one tappable caption: "Last: 3:39 PM · 18.0 g · grind 6.5 ·
+295 g in 3:59 · ★★★★ · TDS 1.42", which opens that brew in History. Under it,
+"Next: grind finer" or "Next: grind coarser" when the last review suggests a
+change.
 
-**Brewing** (left card, in order):
+**Brewing** gives the chart the whole width. A compact bar above it holds:
 
-1. Cup weight (72 px) with the timer beside it, then progress to the stop
-   weight.
-2. The current phase and the time left in it: "Wet 3 · 1:12 left".
+1. Cup weight against the stop weight ("228 / 295 g") and the timer, both
+   36 px.
+2. The current phase and the time left in it: "Drawdown · 1:15 left".
 3. After 60 % of the time end, a projection: "Done ~3:51", or in amber
    "Ends 4:35, short of 295 g". Earlier projections were misleading, so none
    is shown.
-4. "High pressure: bed may be clogging" above 2.5 bar. Pressure is otherwise
-   not shown: it stays at 1.3–1.8 bar on this profile.
-5. The slurry check at the configured time: "About halfway up is right."
-   (100 s) or "2–4 cm of water above the grounds." (30 s), with Low, Halfway
-   (or Right) and High. Once answered it collapses to "Slurry: OK".
-6. Stop, tinted red, at the bottom.
+4. "High pressure: bed may be clogging" above 2.5 bar.
+5. Stop, tinted red, at the right.
+6. The slurry check, only if turned on in Settings (off by default).
 
-The chart keeps the last brew's ghost under the live trace and tints the
-current phase band. On a desktop, hovering shows "2:41 · 186 g · 1.4 g/s".
+The chart fills the rest of the screen height. It is four stacked panels
+sharing one time axis, rather than one chart with several y-axes: Weight (with
+the stop-weight line and phase labels), Flow (drain in g/s, machine flow and
+set flow in ml/s), Pressure (bar) and Water temperature (actual and the step
+target, placeholder targets below 40° dropped). Each panel's header names its
+lines with a colour swatch and shows the latest value, or the value under the
+cursor on a desktop, where the panels share one crosshair. Phase bands run
+through every panel and the current phase is tinted. The last brew is no
+longer drawn under a live brew. Colours: weight keeps the skin's coffee
+brown; drain blue and machine flow aqua (checked for colour-blind separation
+in light and dark); pressure green; temperature red; targets dashed grey.
+
+A Filter3 brew stopped before 30 s is treated as abandoned: no review, and it
+does not replace the last brew.
 
 **Rinse** replaces both columns with one card: "Rinse 50 g", "Rinsing…" and
 Stop (or Cancel before it starts, with "Press COFFEE to rinse."). Then "Back to
@@ -165,7 +178,7 @@ already saved by then, so the sheet only asks for what a person knows:
 - Stars first, focused.
 - Yield, Time, Ratio.
 - One summary row, "Coffee · 18.0 g · grind 6.5", with Edit for corrections.
-- Slurry (pre-filled from the live check), TDS with a target range derived
+- Slurry, only when the slurry check is on or was answered, then TDS with a target range derived
   from dose and cup weight (or the EY once entered), taste chips and one-line
   notes.
 - With a DiFluid R2 connected to Decaid, a Measure button. The sheet also
@@ -193,10 +206,12 @@ drain against the set flow, peak pressure, and the same review form with Save.
 
 ### Settings
 
-- Brewing: grinder, grind step (0.1, 0.5, 1), slurry check (Off, 30 s, 100 s).
+- Brewing: grinder, grind step (0.1, 0.5, 1), slurry check (Off by default,
+  30 s, 100 s).
 - Rinse: amount.
 - Water tank: "Full tank" with "Set to now" and Reset, so the percentage
-  matches the actual tank.
+  matches the actual tank, and "Stop a brew without enough water" (on by
+  default).
 - Appearance: System, Light, Dark.
 - Connection, only when the page is opened outside Decaid.
 - Profile, last: Stop at weight (writes `context.targetYield` and the
@@ -295,6 +310,23 @@ restore it with `--restore`.
 
 The parameters are aggregate statistics; the brew data itself stays out of
 the repository (`analysis/data/` is ignored).
+
+## Water check
+
+The tank chip and the start guard use the same numbers. Usable water is the
+level converted to millilitres minus the DE1's refill point (below it the DE1
+stops and asks for water). A brew needs the Filter3 profile's programmed water,
+the sum of flow × time over its steps (313 ml for the stock profile); the
+rinse is optional and not counted. For example, 22.6 mm with a 15 mm refill
+point is 732 − 537 = 195 ml usable, 118 ml short.
+
+When a brew needs more than is usable, the ready card says so and Start is not
+offered. On the tablet's DE1Pro the COFFEE button starts the shot on the
+machine, so the skin cannot refuse it. With "Stop a brew without enough water"
+on, the skin stops such a brew the moment it begins and shows "Stopped: about
+118 ml short of what this brew needs. Refill the tank." Decaid still saves
+that second-long shot to history. Rinse is disabled when the usable water is
+less than the rinse amount.
 
 ## Rinse
 

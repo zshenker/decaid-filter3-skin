@@ -46,3 +46,15 @@ export function tankLabel(status: WaterStatus): string {
   if (status.severity === 'low') return `${base} · Too low for a brew`;
   return status.brewsLeft === 1 ? `${base} · 1 brew left` : base;
 }
+
+export interface WaterNeed {
+  canBrew: boolean;
+  canRinse: boolean;
+  shortMl: number;
+}
+
+export function waterNeed(status: WaterStatus | null, brewMl: number, rinseMl: number): WaterNeed {
+  if (!status) return { canBrew: true, canRinse: true, shortMl: 0 };
+  const shortMl = Math.max(0, Math.round(brewMl - status.usableMl));
+  return { canBrew: shortMl === 0, canRinse: status.usableMl >= rinseMl, shortMl };
+}

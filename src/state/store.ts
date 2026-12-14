@@ -28,6 +28,7 @@ import {
   type RinseRecord,
   type RinseStage,
 } from '../domain/rinse';
+import { waterNeed, waterStatus } from '../domain/water';
 import { mergePrefs, type BrewMemory, type Prefs } from './prefs';
 
 export const gatewayHost = signal(resolveGatewayHost());
@@ -60,6 +61,7 @@ export interface BrewSession {
   stopReason: string | null;
   finished: boolean;
   workflow: Workflow | null;
+  aborted?: boolean;
 }
 
 export const session = signal<BrewSession | null>(null);
@@ -83,6 +85,16 @@ export const isFilter3Loaded = computed(() => isFilter3(workflow.value?.profile)
 export const stopWeight = computed(() => (workflow.value ? stopWeightOf(workflow.value) : 0));
 export const timeEnd = computed(() => (workflow.value ? timeEndS(workflow.value.profile) : 0));
 export const filter3WaterMl = signal(330);
+
+const MIN_BREW_S = 30;
+
+export const tank = computed(() => {
+  const levels = waterLevels.value;
+  if (!levels) return null;
+  return waterStatus(levels.currentLevel, levels.refillLevel, prefs.value.tankFullMm, filter3WaterMl.value);
+});
+
+export const waterCheck = computed(() => waterNeed(tank.value, filter3WaterMl.value, prefs.value.rinse.amountG));
 
 export type MachineMode = 'offline' | 'asleep' | 'heating' | 'ready' | 'brewing' | 'rinsing' | 'busy' | 'attention';
 
@@ -242,7 +254,7 @@ function onMachine(snap: MachineSnapshot): void {
 
   if (pouring || (snap.state.state === 'espresso' && substate === 'pouringDone')) {
     const s = scale.value;
-    active.samples.push({
+    const sample: Sample = {
       t: (Date.parse(snap.timestamp) - active.startedAt) / 1000,
       weight: s ? s.weight : null,
       weightFlow: s ? s.weightFlow : null,
@@ -251,8 +263,9 @@ function onMachine(snap: MachineSnapshot): void {
       pressure: snap.pressure,
       frame: snap.profileFrame,
       mixTemp: snap.mixTemperature,
-    });
-    session.value = { ...active };
+      targetMixTemp: snap.targetMixTemperature,
+    };
+    session.value = { ...active, samples: [...active.samples, sample] };
   } else if (snap.state.state !== 'espresso' && active.samples.length > 0) {
     clearTimeout(finishTimer);
     finishTimer = setTimeout(() => finishSession(), 2500);
@@ -293,6 +306,15 @@ function beginSession(shotId: string | null): void {
     slurryAnswer.value = null;
     if (kind === 'rinse') rinseStage.value = 'running';
   });
+  if (kind === 'filter3' && prefs.value.stopWhenLowWater && !waterCheck.value.canBrew) abortForWater();
+}
+
+function abortForWater(): void {
+  const current = session.value;
+  if (!current) return;
+  session.value = { ...current, aborted: true };
+  lastError.value = `Stopped: about ${waterCheck.value.shortMl} ml short of what this brew needs. Refill the tank.`;
+  void stopShot();
 }
 
 function asMeasurements(startedAt: number, samples: Sample[]): ShotMeasurement[] {
@@ -306,7 +328,7 @@ function asMeasurements(startedAt: number, samples: Sample[]): ShotMeasurement[]
       targetPressure: 0,
       mixTemperature: s.mixTemp,
       groupTemperature: 0,
-      targetMixTemperature: 0,
+      targetMixTemperature: s.targetMixTemp,
       targetGroupTemperature: 0,
       profileFrame: s.frame,
       steamTemperature: 0,
@@ -326,7 +348,12 @@ function finishSession(): void {
     void restoreAfterRinse();
     return;
   }
-  if (done.kind !== 'filter3' || !done.workflow || done.samples.length <= 10) {
+  if (done.aborted) {
+    session.value = null;
+    return;
+  }
+  const lastT = done.samples[done.samples.length - 1]?.t ?? 0;
+  if (done.kind !== 'filter3' || !done.workflow || lastT < MIN_BREW_S) {
     session.value = null;
     return;
   }

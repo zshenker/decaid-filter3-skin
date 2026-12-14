@@ -1,161 +1,146 @@
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import uPlot from 'uplot';
 import 'uplot/dist/uPlot.min.css';
+import { axisMax, chartSeries, lastValue, tempRange, type ChartSeries } from '../../domain/chart';
 import type { Sample } from '../../domain/metrics';
-import { smooth } from '../../domain/metrics';
 import type { Phase } from '../../domain/profile';
 import { clock } from '../format';
 
 interface Props {
   samples: Sample[];
-  ghost?: Sample[] | null;
   phases: Phase[];
   stopWeight: number;
   timeEnd: number;
   currentFrame?: number | null;
+  reserveBelow?: number;
 }
 
-const FLOW_MAX = 3;
+type SeriesKey = Exclude<keyof ChartSeries, 't'>;
+
+interface Line {
+  key: SeriesKey;
+  label: string;
+  unit: string;
+  color: string;
+  digits: number;
+  dash?: boolean;
+  width?: number;
+}
+
+interface Panel {
+  id: 'weight' | 'flow' | 'pressure' | 'temp';
+  share: number;
+  minHeight: number;
+  incrs: number[];
+  lines: Line[];
+}
+
+const PANELS: Panel[] = [
+  {
+    id: 'weight',
+    share: 0.46,
+    minHeight: 120,
+    incrs: [25, 50, 100],
+    lines: [{ key: 'weight', label: 'Weight', unit: 'g', color: '--chart-weight', digits: 0, width: 3 }],
+  },
+  {
+    id: 'flow',
+    share: 0.24,
+    minHeight: 60,
+    incrs: [0.5, 1, 2],
+    lines: [
+      { key: 'drain', label: 'Drain', unit: 'g/s', color: '--chart-flow', digits: 1 },
+      { key: 'flow', label: 'Flow', unit: 'ml/s', color: '--chart-machine-flow', digits: 1 },
+      { key: 'setFlow', label: 'Set', unit: 'ml/s', color: '--chart-target', digits: 1, dash: true },
+    ],
+  },
+  {
+    id: 'pressure',
+    share: 0.15,
+    minHeight: 45,
+    incrs: [0.5, 1, 2],
+    lines: [{ key: 'pressure', label: 'Pressure', unit: 'bar', color: '--chart-pressure', digits: 1 }],
+  },
+  {
+    id: 'temp',
+    share: 0.15,
+    minHeight: 45,
+    incrs: [2, 5, 10],
+    lines: [
+      { key: 'temp', label: 'Water', unit: '°C', color: '--chart-temp', digits: 1 },
+      { key: 'setTemp', label: 'Set', unit: '°C', color: '--chart-target', digits: 0, dash: true },
+    ],
+  },
+];
+
+const HEADER_PX = 26;
+const MIN_TOTAL = 300;
+const MAX_TOTAL = 1100;
+const PHONE_TOTAL = 440;
+const AXIS_PX = 44;
+const X_AXIS_PX = 28;
 const finePointer = () => matchMedia('(pointer: fine)').matches;
 
 function cssVar(name: string): string {
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 }
 
-function toData(samples: Sample[], ghost: Sample[] | null | undefined): uPlot.AlignedData {
-  const t = samples.map((s) => s.t);
-  const nulls = (n: number) => Array.from({ length: n }, () => null) as (number | null)[];
-  const live = [
-    t,
-    samples.map((s) => s.weight),
-    smooth(
-      samples.map((s) => s.weightFlow),
-      t,
-      2,
-    ),
-    samples.map((s) => (s.targetFlow >= 0 ? Math.min(s.targetFlow, FLOW_MAX) : null)),
-  ] as uPlot.AlignedData;
-  if (!ghost || ghost.length === 0) return [...live, nulls(t.length)] as uPlot.AlignedData;
-  const step = Math.max(1, Math.floor(ghost.length / 600));
-  const thinned = ghost.filter((_, i) => i % step === 0);
-  const gt = thinned.map((s) => s.t);
-  const ghostData = [gt, thinned.map((s) => s.weight)] as uPlot.AlignedData;
-  if (samples.length === 0) {
-    const n = gt.length;
-    return [gt, nulls(n), nulls(n), nulls(n), ghostData[1]] as uPlot.AlignedData;
-  }
-  return uPlot.join([live, ghostData]);
+function panelData(series: ChartSeries, panel: Panel): uPlot.AlignedData {
+  return [series.t, ...panel.lines.map((line) => series[line.key])] as uPlot.AlignedData;
 }
 
-function chartHeight(width: number): number {
-  if (width < 600) return 240;
-  return Math.round(Math.min(480, Math.max(300, window.innerHeight * 0.5, width / 2.6)));
+function panelHeights(host: HTMLElement, reserveBelow: number): number[] {
+  const narrow = host.clientWidth < 600;
+  const available = narrow
+    ? PHONE_TOTAL
+    : window.innerHeight - host.getBoundingClientRect().top - reserveBelow - PANELS.length * HEADER_PX;
+  const total = Math.min(MAX_TOTAL, Math.max(MIN_TOTAL, available)) - X_AXIS_PX;
+  return PANELS.map(
+    (p, i) => Math.max(p.minHeight, Math.round(total * p.share)) + (i === PANELS.length - 1 ? X_AXIS_PX : 0),
+  );
 }
 
-export function BrewChart({ samples, ghost, phases, stopWeight, timeEnd, currentFrame = null }: Props) {
+export function BrewChart({ samples, phases, stopWeight, timeEnd, currentFrame = null, reserveBelow = 24 }: Props) {
   const host = useRef<HTMLDivElement>(null);
-  const plot = useRef<uPlot | null>(null);
+  const plotHosts = useRef<(HTMLDivElement | null)[]>([]);
+  const plots = useRef<uPlot[]>([]);
+  const series = useMemo(() => chartSeries(samples), [samples]);
+  const seriesRef = useRef(series);
+  seriesRef.current = series;
   const config = useRef({ phases, stopWeight, timeEnd, currentFrame });
   config.current = { phases, stopWeight, timeEnd, currentFrame };
-  const data = useRef({ samples, ghost });
-  data.current = { samples, ghost };
-  const [readout, setReadout] = useState<string | null>(null);
+  const [hoverIdx, setHoverIdx] = useState<number | null>(null);
 
   useEffect(() => {
     const el = host.current;
     if (!el) return;
+    const sync = uPlot.sync(`brew-${Math.random().toString(36).slice(2)}`);
 
-    const build = () => {
-      plot.current?.destroy();
-      const grid = { stroke: cssVar('--chart-grid'), width: 1 };
-      const axisColor = cssVar('--text-2');
-      const font = '13px system-ui';
-      const width = el.clientWidth;
-      const opts: uPlot.Options = {
-        width,
-        height: chartHeight(width),
-        legend: { show: false },
-        cursor: finePointer()
-          ? { drag: { x: false, y: false }, points: { show: false }, y: false }
-          : { show: false },
-        scales: {
-          x: { time: false, range: (_u, _min, max) => [0, Math.max(config.current.timeEnd + 5, max)] },
-          g: { range: (_u, _min, max) => [0, Math.ceil(Math.max(config.current.stopWeight * 1.05, max * 1.05, 50) / 50) * 50] },
-          f: { range: () => [0, FLOW_MAX] },
-        },
-        axes: [
-          {
-            stroke: axisColor,
-            grid: { show: false },
-            ticks: { show: false },
-            font,
-            splits: (_u, _i, _min, max) => Array.from({ length: Math.floor(max / 60) + 1 }, (_, i) => i * 60),
-            values: (_u, splits) => splits.map((s) => clock(s)),
-          },
-          {
-            scale: 'g',
-            stroke: axisColor,
-            grid,
-            ticks: { show: false },
-            size: 52,
-            font,
-            splits: (_u, _i, _min, max) => Array.from({ length: Math.floor(max / 100) + 1 }, (_, i) => i * 100),
-            values: (_u, splits) => splits.map((s, i) => (i === splits.length - 1 ? `${s} g` : String(s))),
-          },
-          {
-            scale: 'f',
-            side: 1,
-            stroke: axisColor,
-            grid: { show: false },
-            ticks: { show: false },
-            size: 52,
-            font,
-            splits: () => [0, 1, 2, 3],
-            values: (_u, splits) => splits.map((s) => (s === FLOW_MAX ? `${s} g/s` : String(s))),
-          },
-        ],
-        series: [
-          {},
-          { label: 'Weight', scale: 'g', stroke: cssVar('--chart-weight'), width: 3, spanGaps: true, points: { show: false } },
-          { label: 'Drain', scale: 'f', stroke: cssVar('--chart-flow'), width: 2, spanGaps: true, points: { show: false } },
-          {
-            label: 'Set flow',
-            scale: 'f',
-            stroke: cssVar('--chart-target'),
-            width: 1.5,
-            dash: [6, 5],
-            points: { show: false },
-          },
-          { label: 'Last', scale: 'g', stroke: cssVar('--chart-ghost'), width: 2, spanGaps: true, points: { show: false } },
-        ],
-        hooks: {
-          drawClear: [(u) => drawBands(u)],
-          draw: [(u) => drawTargets(u)],
-          setCursor: [
-            (u) => {
-              const idx = u.cursor.idx;
-              if (idx == null) {
-                setReadout(null);
-                return;
-              }
-              const t = u.data[0][idx];
-              const w = u.data[1][idx];
-              const f = u.data[2][idx];
-              setReadout(
-                `${clock(t)}${w != null ? ` · ${w.toFixed(0)} g` : ''}${f != null ? ` · ${f.toFixed(1)} g/s` : ''}`,
-              );
-            },
-          ],
-        },
+    const yRange =
+      (panel: Panel): uPlot.Range.Function =>
+      () => {
+        const s = seriesRef.current;
+        switch (panel.id) {
+          case 'weight': {
+            const max = s.weight.reduce<number>((m, v) => (v != null && v > m ? v : m), 0);
+            return [0, Math.ceil(Math.max(config.current.stopWeight * 1.05, max * 1.05, 50) / 50) * 50];
+          }
+          case 'flow':
+            return [0, axisMax([...s.drain, ...s.flow, ...s.setFlow], 3, 1)];
+          case 'pressure':
+            return [0, axisMax(s.pressure, 3, 1)];
+          case 'temp':
+            return tempRange(s.temp, s.setTemp);
+        }
       };
-      plot.current = new uPlot(opts, toData(data.current.samples, data.current.ghost), el);
-    };
 
-    const drawBands = (u: uPlot) => {
+    const drawBands = (u: uPlot, labels: boolean) => {
       const ctx = u.ctx;
       const { top, height } = u.bbox;
       const dpr = devicePixelRatio;
       ctx.save();
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'alphabetic';
       ctx.font = `600 ${13 * dpr}px system-ui`;
       config.current.phases.forEach((phase) => {
         const x0 = u.valToPos(phase.startS, 'x', true);
@@ -165,6 +150,7 @@ export function BrewChart({ samples, ghost, phases, stopWeight, timeEnd, current
           ctx.fillStyle = cssVar(current ? '--chart-band-current' : '--chart-band');
           ctx.fillRect(x0, top, x1 - x0, height);
         }
+        if (!labels) return;
         const label = fitLabel(ctx, phase.name, x1 - x0 - 8 * dpr);
         if (label) {
           ctx.fillStyle = cssVar(current ? '--text' : '--text-2');
@@ -174,84 +160,166 @@ export function BrewChart({ samples, ghost, phases, stopWeight, timeEnd, current
       ctx.restore();
     };
 
-    const drawTargets = (u: uPlot) => {
+    const drawTargets = (u: uPlot, weightPanel: boolean) => {
       const ctx = u.ctx;
       const { left, top, width, height } = u.bbox;
       const dpr = devicePixelRatio;
       ctx.save();
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'alphabetic';
       ctx.setLineDash([4 * dpr, 4 * dpr]);
       ctx.lineWidth = 1.5 * dpr;
       ctx.strokeStyle = cssVar('--chart-target');
       ctx.fillStyle = cssVar('--text-2');
       ctx.font = `${13 * dpr}px system-ui`;
       const sw = config.current.stopWeight;
-      if (sw > 0) {
-        const y = u.valToPos(sw, 'g', true);
+      if (weightPanel && sw > 0) {
+        const y = u.valToPos(sw, 'y', true);
         ctx.beginPath();
         ctx.moveTo(left, y);
         ctx.lineTo(left + width, y);
         ctx.stroke();
-        const text = `${sw} g`;
-        ctx.fillText(text, left + 6 * dpr, y + 16 * dpr);
+        ctx.fillText(`Stop ${sw} g`, left + 6 * dpr, y + 16 * dpr);
       }
       const te = config.current.timeEnd;
       if (te > 0) {
         const x = u.valToPos(te, 'x', true);
         ctx.beginPath();
-        ctx.moveTo(x, top + 22 * dpr);
+        ctx.moveTo(x, top + (weightPanel ? 22 * dpr : 0));
         ctx.lineTo(x, top + height);
         ctx.stroke();
       }
       ctx.restore();
     };
 
+    const build = () => {
+      plots.current.forEach((p) => p.destroy());
+      plots.current = [];
+      const grid = { stroke: cssVar('--chart-grid'), width: 1 };
+      const axisColor = cssVar('--text-2');
+      const font = '12px system-ui';
+      const width = el.clientWidth;
+      const heights = panelHeights(el, reserveBelow);
+      const fine = finePointer();
+
+      PANELS.forEach((panel, i) => {
+        const target = plotHosts.current[i];
+        if (!target) return;
+        const last = i === PANELS.length - 1;
+        const opts: uPlot.Options = {
+          width,
+          height: heights[i],
+          padding: [6, 16, last ? 0 : 4, 0],
+          legend: { show: false },
+          cursor: fine
+            ? { sync: { key: sync.key }, drag: { x: false, y: false }, points: { show: false }, y: false }
+            : { show: false },
+          scales: {
+            x: { time: false, range: (_u, _min, max) => [0, Math.max(config.current.timeEnd + 5, max)] },
+            y: { range: yRange(panel) },
+          },
+          axes: [
+            {
+              show: last,
+              stroke: axisColor,
+              grid: { show: false },
+              ticks: { show: false },
+              font,
+              size: X_AXIS_PX,
+              splits: (_u, _i, _min, max) => Array.from({ length: Math.floor(max / 30) + 1 }, (_, k) => k * 30),
+              values: (_u, splits) => splits.map((s) => clock(s)),
+            },
+            {
+              scale: 'y',
+              stroke: axisColor,
+              grid,
+              ticks: { show: false },
+              size: AXIS_PX,
+              font,
+              space: 24,
+              incrs: panel.incrs,
+              values: (_u, splits) => splits.map((s) => String(Number(s.toFixed(1)))),
+            },
+          ],
+          series: [
+            {},
+            ...panel.lines.map((line) => ({
+              label: line.label,
+              scale: 'y',
+              stroke: cssVar(line.color),
+              width: line.width ?? 2,
+              dash: line.dash ? [6, 5] : undefined,
+              spanGaps: true,
+              points: { show: false },
+            })),
+          ],
+          hooks: {
+            drawClear: [(u: uPlot) => drawBands(u, panel.id === 'weight')],
+            draw: [(u: uPlot) => drawTargets(u, panel.id === 'weight')],
+            setCursor: [(u: uPlot) => setHoverIdx(u.cursor.idx ?? null)],
+          },
+        };
+        const plot = new uPlot(opts, panelData(seriesRef.current, panel), target);
+        sync.sub(plot);
+        plots.current.push(plot);
+      });
+    };
+
     build();
-    let lastWidth = el.clientWidth;
-    const resize = new ResizeObserver(() => {
-      if (el.clientWidth === lastWidth) return;
-      lastWidth = el.clientWidth;
-      plot.current?.setSize({ width: el.clientWidth, height: chartHeight(el.clientWidth) });
-    });
-    resize.observe(el);
+    const resize = () => {
+      const heights = panelHeights(el, reserveBelow);
+      plots.current.forEach((p, i) => p.setSize({ width: el.clientWidth, height: heights[i] }));
+    };
+    const observer = new ResizeObserver(resize);
+    observer.observe(el);
+    window.addEventListener('resize', resize);
     const theme = new MutationObserver(build);
     theme.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
     return () => {
-      resize.disconnect();
+      observer.disconnect();
+      window.removeEventListener('resize', resize);
       theme.disconnect();
-      plot.current?.destroy();
-      plot.current = null;
+      plots.current.forEach((p) => p.destroy());
+      plots.current = [];
     };
-  }, []);
+  }, [reserveBelow]);
 
   useEffect(() => {
-    plot.current?.setData(toData(samples, ghost));
-  }, [samples, samples.length, ghost, stopWeight, timeEnd, currentFrame, phases]);
+    const el = host.current;
+    const heights = el ? panelHeights(el, reserveBelow) : [];
+    plots.current.forEach((plot, i) => {
+      if (el && heights[i] !== plot.height) plot.setSize({ width: el.clientWidth, height: heights[i] });
+      plot.setData(panelData(series, PANELS[i]));
+    });
+  }, [series, stopWeight, timeEnd, currentFrame, phases, reserveBelow]);
 
-  const showGhost = !!ghost && ghost.length > 0;
+  const valueAt = (values: (number | null)[]) => (hoverIdx != null ? (values[hoverIdx] ?? null) : lastValue(values));
+  const hoverTime = hoverIdx != null ? series.t[hoverIdx] : null;
+
   return (
-    <div>
-      <div class="chart-legend" aria-hidden="true">
-        <span>
-          <i style={{ background: 'var(--chart-weight)' }} />
-          Weight
-        </span>
-        <span>
-          <i style={{ background: 'var(--chart-flow)' }} />
-          Drain
-        </span>
-        <span>
-          <i style={{ background: 'var(--chart-target)' }} />
-          Set flow
-        </span>
-        {showGhost ? (
-          <span>
-            <i style={{ background: 'var(--chart-ghost)' }} />
-            Last
-          </span>
-        ) : null}
-        {readout ? <span class="chart-readout num">{readout}</span> : null}
-      </div>
-      <div ref={host} />
+    <div ref={host} class="brew-chart">
+      {PANELS.map((panel, i) => (
+        <div key={panel.id} class="chart-panel">
+          <div class="chart-legend">
+            {panel.lines.map((line) => {
+              const v = valueAt(series[line.key]);
+              return (
+                <span key={line.key}>
+                  <i class={line.dash ? 'dash' : ''} style={{ '--swatch': `var(${line.color})` }} />
+                  {line.label}
+                  <b class="num">{v == null ? '–' : `${v.toFixed(line.digits)} ${line.unit}`}</b>
+                </span>
+              );
+            })}
+            {i === 0 && hoverTime != null ? <span class="chart-readout num">{clock(hoverTime)}</span> : null}
+          </div>
+          <div
+            ref={(node) => {
+              plotHosts.current[i] = node;
+            }}
+          />
+        </div>
+      ))}
     </div>
   );
 }

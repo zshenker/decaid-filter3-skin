@@ -147,6 +147,7 @@ describe('brew signals', () => {
     pressure: 1,
     frame: 3,
     mixTemp: 90,
+    targetMixTemp: 90,
   }));
 
   it('reads the weight at 100 s', () => {
@@ -404,5 +405,62 @@ describe('rinseRecovery', () => {
 describe('rinseProfile', () => {
   it('is a cleaning profile so Decaid does not save or upload it', () => {
     expect(rinseProfile(DEFAULT_RINSE).beverage_type).toBe('cleaning');
+  });
+});
+
+import { axisMax, chartSeries, lastValue, tempRange } from '../src/domain/chart';
+
+describe('chart series', () => {
+  const sample = (t: number, extra: Partial<Sample> = {}): Sample => ({
+    t,
+    weight: t,
+    weightFlow: 1,
+    flow: 4.6,
+    targetFlow: 4.7,
+    pressure: 1.5,
+    frame: 0,
+    mixTemp: 92,
+    targetMixTemp: 94,
+    ...extra,
+  });
+
+  it('drops placeholder temperature targets and negative set flows', () => {
+    const s = chartSeries([sample(0, { targetMixTemp: 29.4, targetFlow: -1 }), sample(1)]);
+    expect(s.setTemp).toEqual([null, 94]);
+    expect(s.setFlow).toEqual([null, 4.7]);
+  });
+
+  it('keeps the whole set flow on the axis', () => {
+    expect(axisMax([4.6, 4.7, null], 3, 1)).toBe(5);
+    expect(axisMax([0.4], 3, 1)).toBe(3);
+  });
+
+  it('frames the temperature around the data in 5 degree steps', () => {
+    expect(tempRange([94, 88, null], [94, 88])).toEqual([85, 95]);
+    expect(tempRange([], [])).toEqual([85, 95]);
+  });
+
+  it('reads the latest value', () => {
+    expect(lastValue([1, 2, null])).toBe(2);
+    expect(lastValue([])).toBeNull();
+  });
+});
+
+import { waterNeed } from '../src/domain/water';
+
+describe('waterNeed', () => {
+  it('blocks a brew the tank cannot finish, and says by how much', () => {
+    const status = waterStatus(22.6, 15, DEFAULT_FULL_MM, 313);
+    expect(status.usableMl).toBe(195);
+    expect(waterNeed(status, 313, 50)).toEqual({ canBrew: false, canRinse: true, shortMl: 118 });
+    expect(tankLabel(status)).toBe('Tank 13% · Too low for a brew');
+  });
+
+  it('allows a brew when the usable water covers it', () => {
+    expect(waterNeed(waterStatus(40, 15, DEFAULT_FULL_MM, 313), 313, 50)).toMatchObject({ canBrew: true, shortMl: 0 });
+  });
+
+  it('allows everything when the level is unknown', () => {
+    expect(waterNeed(null, 313, 50)).toEqual({ canBrew: true, canRinse: true, shortMl: 0 });
   });
 });

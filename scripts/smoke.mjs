@@ -129,6 +129,26 @@ try {
     await shot('r2-filled');
   }
 
+  if (mode === 'low-water') {
+    const api = new URL(url).searchParams.get('gateway') ?? 'localhost:8080';
+    await page.routeWebSocket(/\/ws\/v1\/machine\/waterLevels/, (ws) => {
+      ws.send(JSON.stringify({ currentLevel: 22.6, refillLevel: 15 }));
+    });
+    await page.reload();
+    await page.waitForTimeout(3000);
+    console.log('tank chip:', await page.locator('.statusbar').innerText());
+    console.log('start prompt:', await page.locator('.start-prompt').innerText());
+    console.log('Start button shown:', await page.getByRole('button', { name: 'Start', exact: true }).count());
+    await shot('low-water-ready');
+    await fetch(`http://${api}/api/v1/machine/state/espresso`, { method: 'PUT' });
+    await page.waitForTimeout(6000);
+    const state = await fetch(`http://${api}/api/v1/machine/state`).then((r) => r.json());
+    console.log('machine after COFFEE-style start:', state.state.state, state.state.substate);
+    console.log('banner:', await page.locator('.error-banner').innerText().catch(() => 'none'));
+    console.log('review open:', await page.getByRole('dialog').count());
+    await shot('low-water-stopped');
+  }
+
   if (mode === 'rinse-adopt') {
     const api = new URL(url).searchParams.get('gateway') ?? 'localhost:8080';
     const call = (method, path, body) =>

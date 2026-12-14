@@ -2,6 +2,7 @@ import { servedByDecaid } from '../../api/gateway';
 import { adviceLabel, type SlurryCheck } from '../../domain/advice';
 import { projectStop, type Sample } from '../../domain/metrics';
 import { phaseAt, stopConditionMismatch, withStopWeight } from '../../domain/profile';
+import { temperatureReading } from '../../domain/machine';
 import { isRinseWorkflow } from '../../domain/rinse';
 import {
   brewInputs,
@@ -31,6 +32,7 @@ import {
   timeEnd,
   updateWorkflow,
   wake,
+  waterCheck,
   workflow,
 } from '../../state/store';
 import { nextAdvice } from '../../state/grind';
@@ -45,32 +47,49 @@ import { ReviewSheet } from './ReviewSheet';
 const HIGH_PRESSURE_BAR = 2.5;
 const PROJECTION_FROM = 0.6;
 
+const LIVE_RESERVE_PX = 32;
+const READY_RESERVE_PX = 110;
+
 export function BrewScreen() {
   const stage = rinseStage.value;
   const live = session.value && !session.value.finished && session.value.kind !== 'rinse' ? session.value : null;
-  const ghost = lastBrew.value?.samples ?? null;
-  const other = live?.kind === 'other';
+  const filter3Live = live?.kind === 'filter3';
 
   return (
     <div class="page stack">
       <Banners />
       {stage !== 'idle' ? (
         <RinseCard />
+      ) : live ? (
+        <>
+          <LiveBar />
+          <div class="card chart-card">
+            <BrewChart
+              samples={live.samples}
+              phases={filter3Live ? phases.value : []}
+              stopWeight={filter3Live ? stopWeight.value : 0}
+              timeEnd={filter3Live ? timeEnd.value : 0}
+              currentFrame={machine.value?.profileFrame ?? null}
+              reserveBelow={LIVE_RESERVE_PX}
+            />
+          </div>
+        </>
       ) : (
         <div class="brew-grid">
-          <div class="stack">{live ? <LiveCard /> : <ReadyCard />}</div>
+          <div class="stack">
+            <ReadyCard />
+          </div>
           <div class="stack">
             <div class="card chart-card">
               <BrewChart
-                samples={live?.samples ?? []}
-                ghost={other ? null : ghost}
+                samples={lastBrew.value?.samples ?? []}
                 phases={phases.value}
-                stopWeight={other ? 0 : stopWeight.value}
-                timeEnd={other ? 0 : timeEnd.value}
-                currentFrame={live ? (machine.value?.profileFrame ?? null) : null}
+                stopWeight={stopWeight.value}
+                timeEnd={timeEnd.value}
+                reserveBelow={READY_RESERVE_PX}
               />
             </div>
-            {!live ? <LastBrewCaption /> : null}
+            <LastBrewCaption />
           </div>
         </div>
       )}
@@ -140,7 +159,7 @@ function RinseButton() {
       >
         −
       </button>
-      <button class="btn large grow" onClick={() => void startRinse()}>
+      <button class="btn large grow" disabled={!waterCheck.value.canRinse} onClick={() => void startRinse()}>
         <DropIcon /> Rinse <span class="num">{amount} g</span>
       </button>
       <button
@@ -193,7 +212,7 @@ function RinseCard() {
   );
 }
 
-function LiveCard() {
+function LiveBar() {
   const s = session.value!;
   const filter3 = s.kind === 'filter3';
   const last = s.samples[s.samples.length - 1];
@@ -206,33 +225,30 @@ function LiveCard() {
   const checkAt = prefs.value.slurryCheckS;
 
   return (
-    <div class="card stack live-card">
-      <div class="row spread baseline">
-        <div class="hero">
-          <span class="value num">{weight == null ? '–' : weight.toFixed(0)}</span>
-          <span class="unit">g</span>
-        </div>
-        <span class="timer num">{clock(elapsed)}</span>
+    <div class="card live-bar">
+      <div class="live-stat">
+        <span class="live-value num">{weight == null ? '–' : weight.toFixed(0)}</span>
+        <span class="live-unit num">{target > 0 ? `/ ${target} g` : 'g'}</span>
       </div>
-      {target > 0 ? (
-        <div class="progress" aria-hidden="true">
-          <div style={{ width: `${Math.min(100, ((weight ?? 0) / target) * 100)}%` }} />
-        </div>
-      ) : null}
+      <div class="live-stat">
+        <span class="live-value num">{clock(elapsed)}</span>
+      </div>
       {phase ? (
-        <div class="phase-now">
-          {phase.name}
-          {phaseLeft != null && phaseLeft > 0 ? <span class="muted num"> · {clock(phaseLeft)} left</span> : null}
+        <div class="live-phase">
+          <span class="phase-now">{phase.name}</span>
+          {phaseLeft != null && phaseLeft > 0 ? <span class="muted num">{clock(phaseLeft)} left</span> : null}
         </div>
       ) : null}
-      {filter3 ? (
-        <Projection samples={s.samples} elapsed={elapsed} weight={weight} target={target} end={timeEnd.value} />
-      ) : null}
-      {peak > HIGH_PRESSURE_BAR ? <div class="banner warn small">High pressure: bed may be clogging</div> : null}
-      {filter3 && checkAt > 0 && elapsed >= checkAt ? <SlurryCheckPrompt checkAt={checkAt} /> : null}
-      <button class="btn stop large block pinned" onClick={() => void stopShot()}>
+      <div class="live-notes">
+        {filter3 ? (
+          <Projection samples={s.samples} elapsed={elapsed} weight={weight} target={target} end={timeEnd.value} />
+        ) : null}
+        {peak > HIGH_PRESSURE_BAR ? <span class="chip warn">High pressure: bed may be clogging</span> : null}
+      </div>
+      <button class="btn stop live-stop" onClick={() => void stopShot()}>
         Stop
       </button>
+      {filter3 && checkAt > 0 && elapsed >= checkAt ? <SlurryCheckPrompt checkAt={checkAt} /> : null}
     </div>
   );
 }
@@ -306,10 +322,19 @@ function ReadyCard() {
 function StartPrompt() {
   const mode = machineMode.value;
   const snap = machine.value;
+  const heat = snap ? temperatureReading(snap, false) : null;
   const ghc = machineInfo.value?.GHC ?? true;
+  const water = waterCheck.value;
 
   switch (mode) {
     case 'ready':
+      if (!water.canBrew) {
+        return (
+          <div class="start-prompt bad-text">
+            Not enough water to finish a brew: about {water.shortMl} ml short. Refill the tank.
+          </div>
+        );
+      }
       return ghc ? (
         <div class="start-prompt">Press COFFEE to start</div>
       ) : (
@@ -329,7 +354,7 @@ function StartPrompt() {
     case 'heating':
       return (
         <div class="start-prompt muted num">
-          Heating {fixed(snap?.mixTemperature, 0)}° / {fixed(snap?.targetMixTemperature, 0)}°
+          Heating {fixed(heat?.now, 0)}°{heat?.target != null ? ` / ${fixed(heat.target, 0)}°` : ''}
         </div>
       );
     case 'attention':

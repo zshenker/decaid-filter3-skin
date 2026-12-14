@@ -99,8 +99,23 @@ export function SettingsScreen() {
               </button>
             </span>
           </div>
+          <div class="list-row">
+            <span class="label">Stop a brew without enough water</span>
+            <Segmented<'on' | 'off'>
+              label="Stop a brew without enough water"
+              value={p.stopWhenLowWater ? 'on' : 'off'}
+              options={[
+                { value: 'off', label: 'Off' },
+                { value: 'on', label: 'On' },
+              ]}
+              onChange={(v) => set('stopWhenLowWater', v === 'on')}
+            />
+          </div>
         </div>
-        <p class="list-footer">Fill the tank, then tap Set to now.</p>
+        <p class="list-footer">
+          Fill the tank, then tap Set to now. With stopping on, a Filter3 brew that the tank can't finish is stopped
+          as soon as COFFEE starts it.
+        </p>
       </section>
 
       <section class="list-group">

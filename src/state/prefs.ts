@@ -13,6 +13,7 @@ export interface Prefs {
   rinse: RinseSettings;
   theme: ThemePref;
   tankFullMm: number;
+  stopWhenLowWater: boolean;
 }
 
 export const DEFAULT_PREFS: Prefs = {
@@ -20,10 +21,11 @@ export const DEFAULT_PREFS: Prefs = {
   defaultGrind: 2,
   grinderModel: 'Weber EG-1',
   grindStep: 0.1,
-  slurryCheckS: 100,
+  slurryCheckS: 0,
   rinse: DEFAULT_RINSE,
   theme: 'system',
   tankFullMm: DEFAULT_FULL_MM,
+  stopWhenLowWater: true,
 };
 
 export function mergePrefs(stored: Partial<Prefs> | null | undefined): Prefs {

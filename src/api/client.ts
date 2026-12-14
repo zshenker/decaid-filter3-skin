@@ -70,7 +70,7 @@ export class DecaidClient {
     return this.request('/api/v1/machine/info');
   }
 
-  requestState(state: 'espresso' | 'idle' | 'sleep'): Promise<unknown> {
+  requestState(state: 'espresso' | 'idle' | 'sleeping'): Promise<unknown> {
     return this.send('PUT', `/api/v1/machine/state/${state}`);
   }
 

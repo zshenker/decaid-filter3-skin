@@ -16,6 +16,7 @@ import type {
 } from '../api/types';
 import type { SlurryCheck } from '../domain/advice';
 import { cleanCoffeeName, distinctCoffees } from '../domain/coffee';
+import { pickGrind } from '../domain/machine';
 import { computeMetrics, samplesFrom, type BrewMetrics, type Sample } from '../domain/metrics';
 import { FILTER3_TITLE, isFilter3, num, phasesOf, programmedWaterMl, stopWeightOf, timeEndS } from '../domain/profile';
 import { isRinseWorkflow, restorePatch, rinseWorkflowPatch, type RinseStage } from '../domain/rinse';
@@ -107,7 +108,7 @@ export const brewInputs = computed(() => {
   return {
     coffeeName: ctx.coffeeName ?? '',
     doseG: dose,
-    grindSetting: ctx.grinderSetting ?? memory.value.grindSetting ?? '',
+    grindSetting: pickGrind([ctx.grinderSetting, memory.value.grindSetting], prefs.value.defaultGrind),
   };
 });
 
@@ -415,6 +416,14 @@ export async function stopShot(): Promise<void> {
 }
 
 export const wake = stopShot;
+
+export async function sleep(): Promise<void> {
+  try {
+    await client.value.requestState('sleeping');
+  } catch (error) {
+    report(error);
+  }
+}
 
 export async function startBrew(): Promise<void> {
   try {

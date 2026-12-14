@@ -39,3 +39,10 @@ export function waterStatus(
   const severity: WaterSeverity = usableMl <= 0 ? 'empty' : brewsLeft < 1 ? 'low' : 'ok';
   return { ml, usableMl, percent, brewsLeft, severity };
 }
+
+export function tankLabel(status: WaterStatus): string {
+  const base = `Tank ${status.percent}%`;
+  if (status.severity === 'empty') return `${base} · Refill`;
+  if (status.severity === 'low') return `${base} · Too low for a brew`;
+  return status.brewsLeft === 1 ? `${base} · 1 brew left` : base;
+}

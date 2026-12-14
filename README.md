@@ -21,8 +21,9 @@ browser. Light and dark modes follow the system setting.
   the brew curve, the slurry check and taste. See [docs/DESIGN.md](docs/DESIGN.md#grind-advice).
 - **Rinse:** one button rinses the basket with a fixed amount of water (50 g by default), then switches back
   to Filter3 on its own.
-- **Status:** water temperature now and target, and tank level, with warnings only when something needs
-  attention.
+- **Status:** group temperature and its target (water temperature while brewing), and tank level, with
+  warnings only when something needs attention.
+- **Sleep:** a Sleep button in the navigation puts the machine to sleep; it becomes Wake while asleep.
 - **Settings:** grinder, slurry-check timing, rinse amount, the tank's full level, theme, and the Filter3
   profile: stop weight (written to the profile and to Decaid's stop-at-weight together) and each step's time,
   flow and temperature.

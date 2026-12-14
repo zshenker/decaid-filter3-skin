@@ -310,3 +310,65 @@ describe('coffee names', () => {
     expect(distinctCoffees(['B', 'a', '', null, 'A ', 'c', 'b', 'd'], 3)).toEqual(['B', 'a', 'c']);
   });
 });
+
+import { pickGrind, temperatureReading } from '../src/domain/machine';
+import type { MachineSnapshot } from '../src/api/types';
+
+describe('pickGrind', () => {
+  it('uses the first positive setting', () => {
+    expect(pickGrind([undefined, '2.4', '1.9'], 2)).toBe('2.4');
+  });
+
+  it('skips zero and blank settings and falls back to the default', () => {
+    expect(pickGrind(['0.0', '', null, 'abc'], 2)).toBe('2.0');
+  });
+});
+
+describe('temperatureReading', () => {
+  const snap = (state: string, extra: Partial<MachineSnapshot> = {}): MachineSnapshot => ({
+    timestamp: '',
+    state: { state, substate: '' },
+    flow: 0,
+    pressure: 0,
+    targetFlow: 0,
+    targetPressure: 0,
+    mixTemperature: 86.9,
+    groupTemperature: 93.5,
+    targetMixTemperature: 20,
+    targetGroupTemperature: 94,
+    profileFrame: 0,
+    steamTemperature: 0,
+    ...extra,
+  });
+
+  it('shows the group against its target while idle', () => {
+    expect(temperatureReading(snap('idle'), false)).toEqual({ label: 'Group', now: 93.5, target: 94 });
+  });
+
+  it('shows the water against the step target while brewing', () => {
+    expect(temperatureReading(snap('espresso', { targetMixTemperature: 92 }), true)).toEqual({
+      label: 'Water',
+      now: 86.9,
+      target: 92,
+    });
+  });
+
+  it('drops a target below 40 degrees', () => {
+    expect(temperatureReading(snap('sleeping', { targetGroupTemperature: 0 }), false)).toEqual({
+      label: 'Group',
+      now: 93.5,
+      target: null,
+    });
+  });
+});
+
+import { tankLabel } from '../src/domain/water';
+
+describe('tankLabel', () => {
+  it('says how many brews are left, or that the tank needs filling', () => {
+    expect(tankLabel(waterStatus(31.07, 15, DEFAULT_FULL_MM, 330))).toMatch(/· 1 brew left$/);
+    expect(tankLabel(waterStatus(18, 15, DEFAULT_FULL_MM, 330))).toMatch(/· Too low for a brew$/);
+    expect(tankLabel(waterStatus(14, 15, DEFAULT_FULL_MM, 330))).toBe('Tank 0% · Refill');
+    expect(tankLabel(waterStatus(60, 15, DEFAULT_FULL_MM, 330))).toMatch(/^Tank \d+%$/);
+  });
+});

@@ -1,6 +1,6 @@
 import { useEffect } from 'preact/hooks';
-import { lastError, prefs } from '../state/store';
-import { BrewIcon, DashboardIcon, HistoryIcon, SettingsIcon } from './components/icons';
+import { lastError, machineMode, prefs, sleep, wake } from '../state/store';
+import { BrewIcon, DashboardIcon, HistoryIcon, SettingsIcon, SleepIcon, WakeIcon } from './components/icons';
 import { StatusBar } from './components/StatusBar';
 import { openShotId, tab, type Tab } from './nav';
 import { BrewScreen } from './screens/BrewScreen';
@@ -33,6 +33,25 @@ const NAV: { id: Tab; label: string; icon: () => preact.JSX.Element }[] = [
   { id: 'settings', label: 'Settings', icon: SettingsIcon },
 ];
 
+function SleepButton() {
+  const mode = machineMode.value;
+  if (mode === 'asleep') {
+    return (
+      <button class="nav-item" onClick={() => void wake()}>
+        <WakeIcon />
+        Wake
+      </button>
+    );
+  }
+  const canSleep = mode === 'ready' || mode === 'heating' || mode === 'attention';
+  return (
+    <button class="nav-item" disabled={!canSleep} onClick={() => void sleep()}>
+      <SleepIcon />
+      Sleep
+    </button>
+  );
+}
+
 export function App() {
   useTheme();
   const current = tab.value;
@@ -55,6 +74,7 @@ export function App() {
           </button>
         ))}
         <div class="rail-spacer" />
+        <SleepButton />
         {window.decentApp?.exitToDashboard ? (
           <button class="nav-item" onClick={() => window.decentApp?.exitToDashboard?.()}>
             <DashboardIcon />

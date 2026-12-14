@@ -1,5 +1,6 @@
 import { computed } from '@preact/signals';
-import { waterStatus } from '../../domain/water';
+import { temperatureReading } from '../../domain/machine';
+import { tankLabel, waterStatus } from '../../domain/water';
 import { apiOnline, filter3WaterMl, machine, machineMode, prefs, scale, scaleConnected, waterLevels } from '../../state/store';
 import { fixed } from '../format';
 
@@ -25,21 +26,22 @@ export function StatusBar() {
   const snap = machine.value;
   const w = water.value;
   const modeChip = MODE_CHIP[mode];
+  const temp = snap ? temperatureReading(snap, mode === 'brewing' || mode === 'rinsing') : null;
   const battery = scale.value?.battery ?? null;
   const tankTone = !w ? '' : w.severity === 'empty' ? 'bad' : w.brewsLeft <= 1 ? 'warn' : '';
 
   return (
     <div class="statusbar" role="status">
       {modeChip ? <span class={`chip ${modeChip.tone}`}>{modeChip.text}</span> : null}
-      {apiOnline.value && snap ? (
-        <span class="chip num" title="Water temperature, now / target">
-          Water {fixed(snap.mixTemperature)}°<span class="sub"> / {fixed(snap.targetMixTemperature, 0)}°</span>
+      {apiOnline.value && temp ? (
+        <span class="chip num" title={`${temp.label} temperature, now / target`}>
+          {temp.label} {fixed(temp.now)}°
+          {temp.target != null ? <span class="sub"> / {fixed(temp.target, 0)}°</span> : null}
         </span>
       ) : null}
       {w ? (
         <span class={`chip num ${tankTone}`} title={`${w.ml} ml in the tank`}>
-          Tank {w.percent}%
-          {w.severity === 'empty' ? ' · Refill' : w.brewsLeft <= 1 ? ` · ${w.brewsLeft} brew left` : ''}
+          {tankLabel(w)}
         </span>
       ) : null}
       {apiOnline.value && !scaleConnected.value ? <span class="chip bad">No scale</span> : null}

@@ -6,6 +6,7 @@ export type ThemePref = 'system' | 'light' | 'dark';
 
 export interface Prefs {
   defaultDoseG: number;
+  defaultGrind: number;
   grinderModel: string;
   grindStep: number;
   slurryCheckS: 0 | 30 | 100;
@@ -16,6 +17,7 @@ export interface Prefs {
 
 export const DEFAULT_PREFS: Prefs = {
   defaultDoseG: 22,
+  defaultGrind: 2,
   grinderModel: 'Weber EG-1',
   grindStep: 0.1,
   slurryCheckS: 100,

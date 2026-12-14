@@ -167,6 +167,12 @@ textarea {
   background: var(--fill);
 }
 
+.nav-item:disabled {
+  opacity: 0.4;
+  cursor: default;
+  background: transparent;
+}
+
 .nav-item svg {
   width: 26px;
   height: 26px;

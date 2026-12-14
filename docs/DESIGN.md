@@ -90,8 +90,17 @@ each screen has one primary action; labels are as short as the meaning allows.
 
 ### Status bar
 
-Water temperature now and target. Tank percentage, adding "Refill" or "1 brew
-left" only when it matters. Chips appear for "Not connected", "Asleep",
+Group temperature and the group target while idle ("Group 93.3° / 94°"); the
+water (mix) temperature and the step target while brewing or rinsing. The DE1
+reports a placeholder 20° mix target when not pouring, so that target is not
+shown at rest, and a target below 40° is dropped. Tank percentage, adding
+"Refill", "Too low for a brew" or "1 brew left" only when it matters.
+
+### Navigation rail
+
+Brew, History, Settings at the top. At the bottom, Sleep (Wake while asleep;
+disabled during a brew or rinse) and, inside the Decaid app, a button back to
+the Decaid dashboard. Chips appear for "Not connected", "Asleep",
 "Heating", "Rinsing", "Busy", "Needs attention", "No scale", and a scale battery
 at 20 % or below. Nothing shows when all is well.
 
@@ -105,7 +114,8 @@ right. One column on a phone.
 - Scale weight with Tare.
 - Coffee (recent names, or New…), Dose (step 0.5 g, with the ratio to the stop
   weight as a hint) and Grind. These write straight to the workflow context, so
-  Decaid saves them with the shot.
+  Decaid saves them with the shot. With nothing set, Dose is 22 g and Grind is
+  2.0; a grind of 0 or below counts as not set.
 - "Press COFFEE to start" on a machine with a group-head controller (the
   tablet's DE1Pro has one: Decaid cannot start a brew remotely, see
   `doc/device-notes/de1.md`), or a Start button otherwise. When the machine is

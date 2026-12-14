@@ -25,6 +25,7 @@ import {
 } from '../src/domain/metrics';
 import { adviceLabel, foldBean, grindAdvice, modelAdvice, signalAdvice } from '../src/domain/advice';
 import { tdsFromFrame } from '../src/state/tds';
+import { cleanCoffeeName, distinctCoffees, sameCoffee } from '../src/domain/coffee';
 import { DEFAULT_RINSE, isRinseWorkflow, restorePatch, rinseProfile, rinseWorkflowPatch } from '../src/domain/rinse';
 
 const workflow = workflowFixture as unknown as Workflow;
@@ -278,5 +279,18 @@ describe('refractometer frames', () => {
     expect(tdsFromFrame({ timestamp: 't', error: 'No sample' })).toBeNull();
     expect(tdsFromFrame({ tds: 0 })).toBeNull();
     expect(tdsFromFrame(null)).toBeNull();
+  });
+});
+
+describe('coffee names', () => {
+  it('ignores case and spacing when comparing', () => {
+    expect(cleanCoffeeName('  El   Paraiso (Sake Lot) ')).toBe('El Paraiso (Sake Lot)');
+    expect(sameCoffee('el paraiso (sake lot)', 'El Paraiso  (Sake Lot)')).toBe(true);
+    expect(sameCoffee('El Paraiso', 'El Paraiso (Sake Lot)')).toBe(false);
+    expect(sameCoffee('', '')).toBe(true);
+  });
+
+  it('lists recent coffees once each, newest first', () => {
+    expect(distinctCoffees(['B', 'a', '', null, 'A ', 'c', 'b', 'd'], 3)).toEqual(['B', 'a', 'c']);
   });
 });

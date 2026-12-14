@@ -15,6 +15,7 @@ import type {
   WorkflowContext,
 } from '../api/types';
 import type { SlurryCheck } from '../domain/advice';
+import { cleanCoffeeName, distinctCoffees } from '../domain/coffee';
 import { computeMetrics, samplesFrom, type BrewMetrics, type Sample } from '../domain/metrics';
 import { FILTER3_TITLE, isFilter3, num, phasesOf, programmedWaterMl, stopWeightOf, timeEndS } from '../domain/profile';
 import { isRinseWorkflow, restorePatch, rinseWorkflowPatch, type RinseStage } from '../domain/rinse';
@@ -33,6 +34,7 @@ export const workflow = signal<Workflow | null>(null);
 export const prefs = signal<Prefs>(mergePrefs(null));
 export const memory = signal<BrewMemory>({});
 export const lastError = signal<string | null>(null);
+export const recentCoffeeNames = signal<string[]>([]);
 
 export interface BrewSession {
   shotId: string | null;
@@ -171,9 +173,20 @@ async function refresh(): Promise<void> {
     });
     await recoverRinse();
     if (!lastBrew.value) await loadLastBrew();
+    await loadRecentCoffees();
   } catch (error) {
     report(error);
   }
+}
+
+const RECENT_COFFEES = 8;
+const RECENT_COFFEE_SHOTS = 60;
+
+export async function loadRecentCoffees(): Promise<void> {
+  const page = await client.value
+    .shots({ limit: RECENT_COFFEE_SHOTS, profileTitle: FILTER3_TITLE })
+    .catch(() => null);
+  if (page) recentCoffeeNames.value = distinctCoffees(page.items.map((s) => s.workflow.context?.coffeeName), RECENT_COFFEES);
 }
 
 async function loadLastBrew(): Promise<void> {
@@ -349,7 +362,7 @@ export async function updateWorkflow(patch: Partial<Workflow>): Promise<void> {
 export async function setBrewInputs(patch: { coffeeName?: string; doseG?: number; grindSetting?: string }): Promise<void> {
   const ctx = workflow.value?.context ?? {};
   const next: WorkflowContext = { ...ctx };
-  if (patch.coffeeName !== undefined) next.coffeeName = patch.coffeeName || null;
+  if (patch.coffeeName !== undefined) next.coffeeName = cleanCoffeeName(patch.coffeeName) || null;
   if (patch.doseG !== undefined) next.targetDoseWeight = patch.doseG;
   if (patch.grindSetting !== undefined) {
     next.grinderSetting = patch.grindSetting || null;

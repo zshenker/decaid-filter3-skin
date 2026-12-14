@@ -78,7 +78,7 @@ export class DecaidClient {
     return this.send('PUT', '/api/v1/scale/tare');
   }
 
-  shots(params: { limit?: number; offset?: number; profileTitle?: string; coffeeName?: string }): Promise<ShotPage> {
+  shots(params: { limit?: number; offset?: number; profileTitle?: string; coffeeName?: string; search?: string }): Promise<ShotPage> {
     const query = new URLSearchParams();
     for (const [key, value] of Object.entries(params)) {
       if (value !== undefined && value !== '') query.set(key, String(value));

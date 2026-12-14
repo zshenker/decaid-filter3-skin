@@ -18,6 +18,7 @@ import {
   client,
   findPersistedShotId,
   lastBrew,
+  loadRecentCoffees,
   prefs,
   report,
   reviewOpen,
@@ -95,6 +96,7 @@ export function ReviewSheet() {
         workflow: { ...last.workflow, context: { ...ctx, ...saved.context } },
       };
       reviewOpen.value = false;
+      void loadRecentCoffees();
     } catch (error) {
       report(error);
       setFailed(true);

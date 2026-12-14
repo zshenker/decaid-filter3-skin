@@ -10,6 +10,7 @@ import {
   type BrewPoint,
   type BrewSignals,
 } from '../domain/advice';
+import { cleanCoffeeName, sameCoffee } from '../domain/coffee';
 import { extractionYield } from '../domain/metrics';
 import { FILTER3_TITLE } from '../domain/profile';
 import { brewInputs, client, memory, saveMemory } from './store';
@@ -29,9 +30,10 @@ export function pointFromShot(shot: ShotSummary): BrewPoint | null {
 
 export async function beanPoints(coffeeName: string, excludeShotId?: string | null): Promise<BrewPoint[]> {
   if (!coffeeName) return [];
-  const page = await client.value.shots({ coffeeName, profileTitle: FILTER3_TITLE, limit: HISTORY_LIMIT });
+  const search = cleanCoffeeName(coffeeName);
+  const page = await client.value.shots({ search, profileTitle: FILTER3_TITLE, limit: HISTORY_LIMIT });
   return page.items
-    .filter((shot) => shot.id !== excludeShotId && (shot.workflow.context?.coffeeName ?? '') === coffeeName)
+    .filter((shot) => shot.id !== excludeShotId && sameCoffee(shot.workflow.context?.coffeeName, coffeeName))
     .map(pointFromShot)
     .filter((p): p is BrewPoint => p != null);
 }
@@ -55,7 +57,7 @@ export async function rememberNextGrind(
 
 export async function refreshNextGrind(coffeeName: string): Promise<void> {
   const current = memory.value.nextGrind;
-  if (!current || current.coffeeName !== coffeeName || !coffeeName) return;
+  if (!current || !sameCoffee(current.coffeeName, coffeeName) || !coffeeName) return;
   const points = await beanPoints(coffeeName);
   const state = current.grind != null ? foldBean(points) : null;
   await saveMemory({ ...memory.value, nextGrind: { ...current, state, fallback: state ? null : current.fallback } });
@@ -64,7 +66,7 @@ export async function refreshNextGrind(coffeeName: string): Promise<void> {
 export const nextAdvice = computed<Advice | null>(() => {
   const next = memory.value.nextGrind;
   const inputs = brewInputs.value;
-  if (!next || next.coffeeName !== inputs.coffeeName) return null;
+  if (!next || !sameCoffee(next.coffeeName, inputs.coffeeName)) return null;
   const grind = Number.parseFloat(inputs.grindSetting);
   if (next.state && Number.isFinite(grind)) return modelAdvice(next.state, grind, Date.now());
   const unchanged = next.grind == null ? !Number.isFinite(grind) : grind === next.grind;

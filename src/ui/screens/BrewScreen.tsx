@@ -182,6 +182,7 @@ function RinseStats(props: { amount: number; running: boolean }) {
   const samples = props.running && session.value?.kind === 'rinse' ? session.value.samples : [];
   const water = Math.round(dispensedMl(samples));
   const weight = scaleConnected.value ? (scale.value?.weight ?? null) : null;
+  const progress = weight != null ? Math.max(0, weight) : water;
   return (
     <>
       <div class="row rinse-progress">
@@ -198,8 +199,8 @@ function RinseStats(props: { amount: number; running: boolean }) {
         ) : null}
       </div>
       {props.running ? (
-        <div class="progress" role="progressbar" aria-valuemin={0} aria-valuemax={props.amount} aria-valuenow={water}>
-          <div style={{ width: `${Math.min(100, (water / props.amount) * 100)}%` }} />
+        <div class="progress" role="progressbar" aria-valuemin={0} aria-valuemax={props.amount} aria-valuenow={Math.round(progress)}>
+          <div style={{ width: `${Math.min(100, (progress / props.amount) * 100)}%` }} />
         </div>
       ) : null}
     </>
@@ -359,7 +360,7 @@ function ReadyCard() {
 function StartPrompt() {
   const mode = machineMode.value;
   const snap = machine.value;
-  const heat = snap ? temperatureReading(snap, false) : null;
+  const heat = snap ? temperatureReading(snap) : null;
   const ghc = machineInfo.value?.GHC ?? true;
   const water = waterCheck.value;
 
@@ -468,7 +469,10 @@ function LastBrewCaption() {
 
   return (
     <button class="last-brew link-row" onClick={() => showShot(last.shotId)}>
-      <div class="label">Last brew · {time}</div>
+      <div class="label">
+        Last brew · {time}
+        {m.waterOnly ? ' · water only' : ''}
+      </div>
       <div class="num">{recipe.join(' · ')}</div>
       {rating.length ? <div class="num">{rating.join(' · ')}</div> : null}
       {showAdvice ? <div class="advice">{adviceLabel(advice!)}</div> : null}

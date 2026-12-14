@@ -90,10 +90,13 @@ each screen has one primary action; labels are as short as the meaning allows.
 
 ### Status bar
 
-Group temperature and the group target while idle ("Group 93.3° / 94°"); the
-water (mix) temperature and the step target while brewing or rinsing. The DE1
-reports a placeholder 20° mix target when not pouring, so that target is not
-shown at rest, and a target below 40° is dropped. Tank percentage (in 5 %
+Group temperature and the group target ("Group 93.3° / 94°"), at rest and
+while brewing, when the group target is the current profile step's
+temperature. The water (mix) temperature is not shown here: while pouring the
+DE1 sets its mix target well below the step temperature to cool a hot group
+(on 2026-12-13, 82–88° mix targets for 92° steps, while the group held within
+about 1.5° of each step), so "water against its target" looked 10° off when
+the brew was on target. A target below 40° is dropped. Tank percentage (in 5 %
 steps, from the median of the last 30 s of level readings: the sensor swings
 by about ±2.5 mm, ±80 ml, even at rest), adding
 "Refill", "Too low for a brew" or "1 brew left" only when it matters. The
@@ -179,14 +182,16 @@ brew, down to the bottom of the screen.
 The chart fills the rest of the screen height. It is four stacked panels
 sharing one time axis, rather than one chart with several y-axes: Weight (with
 the stop-weight line and phase labels), Flow (drain in g/s, machine flow and
-set flow in ml/s), Pressure (bar) and Water temperature (actual and the step
-target, placeholder targets below 40° dropped). Each panel's header names its
+set flow in ml/s), Pressure (bar) and Temperature: the group against the
+profile step's temperature, with the water (mix) temperature as a thin grey
+line for context; targets below 40° are dropped. Each panel's header names its
 lines with a colour swatch and shows the latest value, or the value under the
 cursor on a desktop, where the panels share one crosshair. Phase bands run
 through every panel and the current phase is tinted. The last brew is no
 longer drawn under a live brew. Colours: weight keeps the skin's coffee
 brown; drain blue and machine flow aqua (checked for colour-blind separation
-in light and dark); pressure green; temperature red; targets dashed grey.
+in light and dark); pressure green; group temperature red; targets dashed
+grey; water temperature thin grey.
 
 A Filter3 brew stopped before 30 s is treated as abandoned: no review, and it
 does not replace the last brew.
@@ -194,8 +199,10 @@ does not replace the last brew.
 **Rinse** replaces both columns with one card: the target ("Target 50 g")
 from the moment it is armed, with − and + until it starts (each change saves
 the amount and updates the armed rinse's targets, in order), then once the rinse is running, the water
-dispensed (machine flow added up over time, with a bar towards the target)
-and the cup weight, with Stop (or Cancel before it starts, with "Press COFFEE to rinse."). Then "Back to
+dispensed (machine flow added up over time; at the rinse's 4 ml/s it read
+about 4 % low on 2026-12-13) and the cup weight, with a bar towards the target
+that follows the cup weight when the scale is connected, since that is what
+stops the rinse, and the water dispensed otherwise. Stop (or Cancel before it starts, with "Press COFFEE to rinse."). Then "Back to
 Filter3…" and straight back to the home screen: no review, and the rinse never
 becomes the last brew. If restoring fails: "Couldn't switch back to Filter3."
 with Load Filter3.
@@ -288,6 +295,16 @@ Entered on the review sheet:
 Beans and grinders are not tracked through Decaid's bean and grinder records:
 the owner logs those in Beanconqueror, so the skin keeps a plain coffee name
 and grind setting that line up with it.
+
+### Water-only runs
+
+A run with no coffee in the basket (a water test) is recognised from Prewet:
+the cup catches at least half of the water pumped in Prewet (at least 20 ml,
+weighed). With coffee the bed holds it: in four recorded brews the cup caught
+1–11 % by the end of Prewet; a water-only run caught 104 %. Such a run is saved
+with `waterOnly: true`, the review says "No coffee detected" and skips grind
+advice, it never updates "Next", and it is left out of a bean's grind model.
+The last-brew line marks it "water only".
 
 ### Grind advice
 

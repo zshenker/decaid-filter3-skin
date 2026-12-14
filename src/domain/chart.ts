@@ -12,6 +12,7 @@ export interface ChartSeries {
   pressure: (number | null)[];
   temp: (number | null)[];
   setTemp: (number | null)[];
+  water: (number | null)[];
 }
 
 export function chartSeries(samples: Sample[]): ChartSeries {
@@ -27,8 +28,9 @@ export function chartSeries(samples: Sample[]): ChartSeries {
     flow: samples.map((s) => s.flow),
     setFlow: samples.map((s) => (s.targetFlow >= 0 ? s.targetFlow : null)),
     pressure: samples.map((s) => s.pressure),
-    temp: samples.map((s) => (s.mixTemp >= MIN_REAL_TARGET_C ? s.mixTemp : null)),
-    setTemp: samples.map((s) => (s.targetMixTemp >= MIN_REAL_TARGET_C ? s.targetMixTemp : null)),
+    temp: samples.map((s) => (s.groupTemp >= MIN_REAL_TARGET_C ? s.groupTemp : null)),
+    setTemp: samples.map((s) => (s.targetGroupTemp >= MIN_REAL_TARGET_C ? s.targetGroupTemp : null)),
+    water: samples.map((s) => (s.mixTemp >= MIN_REAL_TARGET_C ? s.mixTemp : null)),
   };
 }
 

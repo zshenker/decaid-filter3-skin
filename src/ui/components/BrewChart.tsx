@@ -67,8 +67,9 @@ const PANELS: Panel[] = [
     minHeight: 45,
     incrs: [2, 5, 10],
     lines: [
-      { key: 'temp', label: 'Water', unit: '°C', color: '--chart-temp', digits: 1 },
+      { key: 'temp', label: 'Group', unit: '°C', color: '--chart-temp', digits: 1 },
       { key: 'setTemp', label: 'Set', unit: '°C', color: '--chart-target', digits: 0, dash: true },
+      { key: 'water', label: 'Water', unit: '°C', color: '--chart-ghost', digits: 1, width: 1 },
     ],
   },
 ];
@@ -130,7 +131,7 @@ export function BrewChart({ samples, phases, stopWeight, timeEnd, currentFrame =
           case 'pressure':
             return [0, axisMax(s.pressure, 3, 1)];
           case 'temp':
-            return tempRange(s.temp, s.setTemp);
+            return tempRange(s.temp, s.setTemp, s.water);
         }
       };
 

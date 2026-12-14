@@ -1283,3 +1283,7 @@ h2.day-header {
   font-weight: 500;
   color: var(--text-2);
 }
+
+.water-only {
+  margin: 0 0 12px;
+}

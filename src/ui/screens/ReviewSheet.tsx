@@ -75,20 +75,22 @@ export function ReviewSheet() {
   const grind = Number.parseFloat(draft.grindSetting);
   const signals = signalsFrom(last.metrics, draft);
   const advice = adviceFor(points, Number.isFinite(grind) ? grind : null, signals);
+  const waterOnly = last.metrics.waterOnly;
 
   const done = async () => {
     setSaving(true);
     try {
       const id = last.shotId ?? (await findPersistedShotId());
       if (!id) throw new Error("Couldn't find this brew in Decaid's history.");
-      const saved = await saveReview(id, last.metrics, draft, ctx.grinderModel ?? prefs.value.grinderModel, advice, cupG);
+      const grinder = ctx.grinderModel ?? prefs.value.grinderModel;
+      const saved = await saveReview(id, last.metrics, draft, grinder, waterOnly ? null : advice, cupG);
       const changed = {
         coffeeName: draft.coffeeName !== (ctx.coffeeName ?? '') ? draft.coffeeName : undefined,
         doseG: draft.doseG !== ctx.targetDoseWeight ? draft.doseG : undefined,
         grindSetting: draft.grindSetting !== (ctx.grinderSetting ?? '') ? draft.grindSetting : undefined,
       };
       if (Object.values(changed).some((v) => v !== undefined)) await setBrewInputs(changed);
-      await rememberNextGrind(draft.coffeeName, Number.isFinite(grind) ? grind : null, points, signals);
+      if (!waterOnly) await rememberNextGrind(draft.coffeeName, Number.isFinite(grind) ? grind : null, points, signals);
       lastBrew.value = {
         ...last,
         shotId: id,
@@ -110,9 +112,13 @@ export function ReviewSheet() {
       label="How was it?"
       footer={
         <>
-          <span class="grow advice" title={advice.reasons.join(' · ')}>
-            {adviceLabel(advice)}
-          </span>
+          {waterOnly ? (
+            <span class="grow muted">Water only: no grind advice</span>
+          ) : (
+            <span class="grow advice" title={advice.reasons.join(' · ')}>
+              {adviceLabel(advice)}
+            </span>
+          )}
           {failed ? (
             <button class="btn" onClick={() => (reviewOpen.value = false)}>
               Close
@@ -128,6 +134,11 @@ export function ReviewSheet() {
         <h2 class="page-title">How was it?</h2>
         <StopBadge kind={last.metrics.stopReason} />
       </div>
+      {waterOnly ? (
+        <p class="muted water-only">
+          No coffee detected: the cup caught the prewet water straight away. This run won't count towards grind advice.
+        </p>
+      ) : null}
       <ReviewForm metrics={last.metrics} cupG={cupG} draft={draft} onChange={setDraft} autoFocus />
     </Sheet>
   );

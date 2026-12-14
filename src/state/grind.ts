@@ -21,6 +21,7 @@ type ShotSummary = Pick<ShotRecord, 'id' | 'timestamp' | 'annotations' | 'workfl
 
 export function pointFromShot(shot: ShotSummary): BrewPoint | null {
   const a = shot.annotations ?? {};
+  if ((a.extras?.filter3 as { waterOnly?: boolean } | undefined)?.waterOnly) return null;
   const ctx = shot.workflow.context ?? {};
   const dose = a.actualDoseWeight || ctx.targetDoseWeight || 0;
   const ey = a.drinkEy || (a.drinkTds ? extractionYield(a.drinkTds, a.actualYield ?? 0, dose) : null);

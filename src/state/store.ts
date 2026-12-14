@@ -337,6 +337,8 @@ function onMachine(snap: MachineSnapshot): void {
       frame: snap.profileFrame,
       mixTemp: snap.mixTemperature,
       targetMixTemp: snap.targetMixTemperature,
+      groupTemp: snap.groupTemperature,
+      targetGroupTemp: snap.targetGroupTemperature,
     };
     session.value = { ...active, samples: [...active.samples, sample] };
   } else if (snap.state.state !== 'espresso' && active.samples.length > 0) {
@@ -400,9 +402,9 @@ function asMeasurements(startedAt: number, samples: Sample[]): ShotMeasurement[]
       targetFlow: s.targetFlow,
       targetPressure: 0,
       mixTemperature: s.mixTemp,
-      groupTemperature: 0,
+      groupTemperature: s.groupTemp,
       targetMixTemperature: s.targetMixTemp,
-      targetGroupTemperature: 0,
+      targetGroupTemperature: s.targetGroupTemp,
       profileFrame: s.frame,
       steamTemperature: 0,
     },

@@ -21,7 +21,7 @@ export function StatusBar() {
   const snap = machine.value;
   const w = tank.value;
   const modeChip = MODE_CHIP[mode];
-  const temp = snap ? temperatureReading(snap, mode === 'brewing' || mode === 'rinsing') : null;
+  const temp = snap ? temperatureReading(snap) : null;
   const battery = scale.value?.battery ?? null;
   const tankTone = !w ? '' : w.severity === 'empty' ? 'bad' : w.brewsLeft <= 1 ? 'warn' : '';
 

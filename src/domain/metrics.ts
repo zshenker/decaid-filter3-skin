@@ -15,6 +15,7 @@ export interface BrewMetrics {
   stopReason: StopKind;
   weightAt100S: number | null;
   timeToStopWeightS: number | null;
+  waterOnly: boolean;
 }
 
 export interface Sample {
@@ -27,6 +28,8 @@ export interface Sample {
   frame: number;
   mixTemp: number;
   targetMixTemp: number;
+  groupTemp: number;
+  targetGroupTemp: number;
 }
 
 const FIRST_DRIP_G = 2;
@@ -51,6 +54,8 @@ export function samplesFrom(measurements: ShotMeasurement[]): Sample[] {
     frame: m.machine.profileFrame,
     mixTemp: m.machine.mixTemperature,
     targetMixTemp: m.machine.targetMixTemperature,
+    groupTemp: m.machine.groupTemperature,
+    targetGroupTemp: m.machine.targetGroupTemperature,
   }));
 }
 
@@ -127,7 +132,21 @@ export function computeMetrics(
     stopReason: classifyStop(decisionReason, finalWeightG, stopWeight, brewTimeS, timeEndS(profile)),
     weightAt100S: roundOrNull(weightAtS(samples, SIGNAL_AT_S)),
     timeToStopWeightS: stopWeight > 0 ? roundOrNull(timeToWeightS(samples, stopWeight)) : null,
+    waterOnly: isWaterOnly(samples),
   };
+}
+
+const WATER_ONLY_MIN_ML = 20;
+const WATER_ONLY_CUP_SHARE = 0.5;
+
+export function isWaterOnly(samples: Sample[]): boolean {
+  const prewet = samples.filter((s) => s.frame === 0);
+  const weighed = prewet.filter((s) => s.weight != null);
+  if (weighed.length < 2) return false;
+  const pumpedMl = dispensedMl(prewet);
+  if (pumpedMl < WATER_ONLY_MIN_ML) return false;
+  const cupGain = weighed[weighed.length - 1].weight! - weighed[0].weight!;
+  return cupGain / pumpedMl >= WATER_ONLY_CUP_SHARE;
 }
 
 export function weightAtS(samples: Sample[], atS: number): number | null {

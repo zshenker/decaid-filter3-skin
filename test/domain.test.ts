@@ -157,6 +157,8 @@ describe('brew signals', () => {
     frame: 3,
     mixTemp: 90,
     targetMixTemp: 90,
+    groupTemp: 90,
+    targetGroupTemp: 90,
   }));
 
   it('reads the weight at 100 s', () => {
@@ -377,19 +379,19 @@ describe('temperatureReading', () => {
   });
 
   it('shows the group against its target while idle', () => {
-    expect(temperatureReading(snap('idle'), false)).toEqual({ label: 'Group', now: 93.5, target: 94 });
+    expect(temperatureReading(snap('idle'))).toEqual({ label: 'Group', now: 93.5, target: 94 });
   });
 
-  it('shows the water against the step target while brewing', () => {
-    expect(temperatureReading(snap('espresso', { targetMixTemperature: 92 }), true)).toEqual({
-      label: 'Water',
-      now: 86.9,
+  it("shows the group against the profile step's temperature while brewing", () => {
+    expect(temperatureReading(snap('espresso', { targetGroupTemperature: 92, targetMixTemperature: 84.9 }))).toEqual({
+      label: 'Group',
+      now: 93.5,
       target: 92,
     });
   });
 
   it('drops a target below 40 degrees', () => {
-    expect(temperatureReading(snap('sleeping', { targetGroupTemperature: 0 }), false)).toEqual({
+    expect(temperatureReading(snap('sleeping', { targetGroupTemperature: 0 }))).toEqual({
       label: 'Group',
       now: 93.5,
       target: null,
@@ -455,13 +457,22 @@ describe('chart series', () => {
     frame: 0,
     mixTemp: 92,
     targetMixTemp: 94,
+    groupTemp: 93,
+    targetGroupTemp: 94,
     ...extra,
   });
 
   it('drops placeholder temperature targets and negative set flows', () => {
-    const s = chartSeries([sample(0, { targetMixTemp: 29.4, targetFlow: -1 }), sample(1)]);
+    const s = chartSeries([sample(0, { targetGroupTemp: 29.4, targetFlow: -1 }), sample(1)]);
     expect(s.setTemp).toEqual([null, 94]);
     expect(s.setFlow).toEqual([null, 4.7]);
+  });
+
+  it('plots the group against the profile temperature, with the water alongside', () => {
+    const s = chartSeries([sample(0, { groupTemp: 92.6, targetGroupTemp: 92, mixTemp: 93.4, targetMixTemp: 84.9 })]);
+    expect(s.temp).toEqual([92.6]);
+    expect(s.setTemp).toEqual([92]);
+    expect(s.water).toEqual([93.4]);
   });
 
   it('keeps the whole set flow on the axis', () => {
@@ -682,7 +693,7 @@ describe('smoothLevel', () => {
   });
 });
 
-import { dispensedMl } from '../src/domain/metrics';
+import { dispensedMl, isWaterOnly } from '../src/domain/metrics';
 
 describe('dispensedMl', () => {
   it('adds up machine flow over time', () => {
@@ -696,8 +707,49 @@ describe('dispensedMl', () => {
       frame: 0,
       mixTemp: 92,
       targetMixTemp: 92,
+      groupTemp: 92,
+      targetGroupTemp: 92,
     });
     expect(dispensedMl([at(0, 0), at(1, 4), at(2, 4), at(3, 4)])).toBeCloseTo(12, 5);
     expect(dispensedMl([])).toBe(0);
+  });
+});
+
+describe('water-only runs', () => {
+  const prewet = (cupShare: number, flow = 4.6, seconds = 15): Sample[] =>
+    Array.from({ length: seconds * 2 + 1 }, (_, i) => {
+      const t = i / 2;
+      return {
+        t,
+        weight: flow * t * cupShare,
+        weightFlow: flow * cupShare,
+        flow,
+        targetFlow: flow,
+        pressure: 0.5,
+        frame: 0,
+        mixTemp: 94,
+        targetMixTemp: 94,
+        groupTemp: 94,
+        targetGroupTemp: 94,
+      };
+    });
+
+  it('recognises a run whose cup catches the prewet water straight away', () => {
+    expect(isWaterOnly(prewet(1.04))).toBe(true);
+  });
+
+  it('treats a brew whose bed holds the prewet water as coffee', () => {
+    expect(isWaterOnly(prewet(0.11))).toBe(false);
+    expect(isWaterOnly(prewet(0.01))).toBe(false);
+  });
+
+  it('needs a weighed prewet of real volume to decide', () => {
+    expect(isWaterOnly(prewet(1, 0.5, 15))).toBe(false);
+    expect(isWaterOnly(prewet(1).map((x) => ({ ...x, weight: null })))).toBe(false);
+    expect(isWaterOnly([])).toBe(false);
+  });
+
+  it('marks the recorded tablet brew as coffee', () => {
+    expect(computeMetrics(measurements, workflow.profile, 295, shotFixture.stopReason).waterOnly).toBe(false);
   });
 });

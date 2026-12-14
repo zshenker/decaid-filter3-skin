@@ -22,9 +22,10 @@ browser. Light and dark modes follow the system setting.
 - **Next brew:** suggests how far to change the grind (for example "0.5 finer"), from a small per-bean model
   fitted to about 1,300 past brews. It works from measured EY, and before a coffee has one it falls back to
   the brew curve, the slurry check and taste. See [docs/DESIGN.md](docs/DESIGN.md#grind-advice).
+  A water-only test run (no coffee in the basket) is recognised and gives no advice.
 - **Rinse:** one button rinses the basket with a fixed amount of water (50 g by default, − and + beside it) at Filter3's
   starting temperature, so the machine doesn't have to cool down for it, then switches back to Filter3 on its own.
-- **Status:** group temperature and its target (water temperature while brewing), tank level and the scale
+- **Status:** group temperature and its target (the profile step's temperature while brewing), tank level and the scale
   battery, with warnings only when something needs attention. While the machine warms up: "Heating · ready
   in ~0:25", estimated toward the point where the DE1 actually reports ready.
 - **Sleep:** a Sleep button in the navigation puts the machine to sleep. On the tablet a black screensaver with

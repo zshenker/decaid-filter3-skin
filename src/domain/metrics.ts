@@ -238,3 +238,11 @@ function round1(v: number): number {
 function round2(v: number): number {
   return Math.round(v * 100) / 100;
 }
+
+export function dispensedMl(samples: Sample[]): number {
+  let total = 0;
+  for (let i = 1; i < samples.length; i++) {
+    total += samples[i].flow * (samples[i].t - samples[i - 1].t);
+  }
+  return total;
+}

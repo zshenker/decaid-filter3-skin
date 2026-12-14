@@ -38,7 +38,7 @@ import {
   type RinseRecord,
   type RinseStage,
 } from '../domain/rinse';
-import { waterNeed, waterStatus } from '../domain/water';
+import { LEVEL_WINDOW_MS, smoothLevel, waterNeed, waterStatus, type LevelReading } from '../domain/water';
 import { mergePrefs, type BrewMemory, type Prefs } from './prefs';
 
 export const gatewayHost = signal(resolveGatewayHost());
@@ -97,6 +97,15 @@ export const timeEnd = computed(() => (workflow.value ? timeEndS(workflow.value.
 export const filter3WaterMl = signal(330);
 
 const MIN_BREW_S = 30;
+
+let levelReadings: LevelReading[] = [];
+
+function onWaterLevels(message: WaterLevels): void {
+  const now = Date.now();
+  levelReadings = [...levelReadings.filter((r) => r.t >= now - LEVEL_WINDOW_MS), { t: now, mm: message.currentLevel }];
+  const smoothed = smoothLevel(levelReadings, now) ?? message.currentLevel;
+  waterLevels.value = { ...message, currentLevel: smoothed };
+}
 
 export const tank = computed(() => {
   const levels = waterLevels.value;
@@ -174,7 +183,7 @@ export async function start(): Promise<void> {
       },
     }),
     openSocket<ShotStateEvent>({ url: `${ws}/ws/v1/machine/shotState`, onMessage: onShotEvent }),
-    openSocket<WaterLevels>({ url: `${ws}/ws/v1/machine/waterLevels`, onMessage: (m) => (waterLevels.value = m) }),
+    openSocket<WaterLevels>({ url: `${ws}/ws/v1/machine/waterLevels`, onMessage: onWaterLevels }),
     openSocket<{ event: string; data?: { workflow?: Workflow } }>({
       url: `${ws}/ws/v1/app/events`,
       onMessage: (frame) => {

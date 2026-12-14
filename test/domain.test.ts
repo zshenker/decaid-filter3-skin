@@ -26,7 +26,15 @@ import {
 import { adviceLabel, foldBean, grindAdvice, modelAdvice, signalAdvice } from '../src/domain/advice';
 import { tdsFromFrame } from '../src/state/tds';
 import { cleanCoffeeName, coffeeOptions, distinctCoffees, sameCoffee } from '../src/domain/coffee';
-import { DEFAULT_RINSE, isRinseWorkflow, restorePatch, rinseProfile, rinseWorkflowPatch } from '../src/domain/rinse';
+import {
+  DEFAULT_RINSE,
+  filter3StartTempC,
+  isRinseWorkflow,
+  restorePatch,
+  rinseProfile,
+  rinseTemperatureC,
+  rinseWorkflowPatch,
+} from '../src/domain/rinse';
 
 const workflow = workflowFixture as unknown as Workflow;
 const measurements = shotFixture.measurements as unknown as ShotMeasurement[];
@@ -242,6 +250,16 @@ describe('rinse', () => {
     expect(Number(profile.steps[0].seconds)).toBeGreaterThanOrEqual(30);
   });
 
+  it("rinses at Filter3's starting temperature unless a temperature is set", () => {
+    expect(filter3StartTempC(workflow.profile)).toBe(94);
+    expect(rinseWorkflowPatch(workflow, DEFAULT_RINSE).profile.steps[0].temperature).toBe(94);
+    const set = { ...DEFAULT_RINSE, matchFilter3Temp: false, temperatureC: 85 };
+    expect(rinseWorkflowPatch(workflow, set).profile.steps[0].temperature).toBe(85);
+    const cold = { ...workflow.profile, steps: [{ ...workflow.profile.steps[0], temperature: 0 }] };
+    expect(rinseTemperatureC(DEFAULT_RINSE, cold)).toBe(92);
+    expect(rinseTemperatureC(DEFAULT_RINSE, undefined)).toBe(92);
+  });
+
   it('sets weight and volume targets and restores the saved workflow exactly', () => {
     const patch = rinseWorkflowPatch(workflow, DEFAULT_RINSE);
     expect(patch.context).toMatchObject({ targetYield: 50, targetWaterVolume: 50, targetDoseWeight: 18 });
@@ -453,7 +471,7 @@ describe('waterNeed', () => {
     const status = waterStatus(22.6, 15, DEFAULT_FULL_MM, 313);
     expect(status.usableMl).toBe(195);
     expect(waterNeed(status, 313, 50)).toEqual({ canBrew: false, canRinse: true, shortMl: 118 });
-    expect(tankLabel(status)).toBe('Tank 13% · Too low for a brew');
+    expect(tankLabel(status)).toBe('Tank 15% · Too low for a brew');
   });
 
   it('allows a brew when the usable water covers it', () => {
@@ -594,5 +612,76 @@ describe('warm-up recording', () => {
     expect(keepRecord([base], later, 1)).toEqual([later]);
     const blip = finishRecord(startRecord(snap(80, 79), 'idle', 0), snap(84, 92, 'idle'), 3_000);
     expect(keepRecord([], blip, 20)).toEqual([]);
+  });
+});
+
+import { brightnessToRemember, displayStep, isEmbeddedUserAgent, SAVER_BRIGHTNESS } from '../src/domain/display';
+
+describe('display', () => {
+  it('detects the Android WebView Decaid runs skins in', () => {
+    expect(isEmbeddedUserAgent('Mozilla/5.0 (Linux; Android 12; T50 Build/SP1A; wv) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36')).toBe(true);
+    expect(isEmbeddedUserAgent('Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36')).toBe(false);
+    expect(isEmbeddedUserAgent('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Version/17.0 Safari/605.1.15')).toBe(false);
+  });
+
+  it('dims when the machine is confirmed asleep and restores when it wakes', () => {
+    expect(displayStep(null, 'asleep')).toBe('dim');
+    expect(displayStep('ready', 'asleep')).toBe('dim');
+    expect(displayStep('asleep', 'heating')).toBe('restore');
+    expect(displayStep(null, 'ready')).toBe('restore');
+    expect(displayStep('ready', 'brewing')).toBe('none');
+    expect(displayStep('asleep', 'asleep')).toBe('none');
+  });
+
+  it('ignores connection drops either way', () => {
+    expect(displayStep('asleep', 'offline')).toBe('none');
+    expect(displayStep('offline', 'ready')).toBe('none');
+  });
+
+  it('remembers only a real brightness, never the saver level', () => {
+    expect(brightnessToRemember(75)).toBe(75);
+    expect(brightnessToRemember(SAVER_BRIGHTNESS)).toBeNull();
+    expect(brightnessToRemember(undefined)).toBeNull();
+  });
+});
+
+import { smoothLevel } from '../src/domain/water';
+
+describe('smoothLevel', () => {
+  it('takes the median of the last 30 s so sensor noise does not move the tank reading', () => {
+    const readings = [40.5, 45.2, 42.4, 41.2, 44.0, 42.8, 43.1].map((mm, i) => ({ t: 100_000 + i * 1000, mm }));
+    expect(smoothLevel(readings, 106_000)).toBe(42.8);
+  });
+
+  it('drops readings older than the window, so a refill shows within half a minute', () => {
+    const readings = [
+      ...[20, 20.4, 19.8].map((mm, i) => ({ t: i * 1000, mm })),
+      ...[42, 43, 42.5].map((mm, i) => ({ t: 40_000 + i * 1000, mm })),
+    ];
+    expect(smoothLevel(readings, 42_000)).toBe(42.5);
+  });
+
+  it('has no level without readings', () => {
+    expect(smoothLevel([], 0)).toBeNull();
+  });
+});
+
+import { dispensedMl } from '../src/domain/metrics';
+
+describe('dispensedMl', () => {
+  it('adds up machine flow over time', () => {
+    const at = (t: number, flow: number): Sample => ({
+      t,
+      flow,
+      weight: null,
+      weightFlow: null,
+      targetFlow: 4,
+      pressure: 0,
+      frame: 0,
+      mixTemp: 92,
+      targetMixTemp: 92,
+    });
+    expect(dispensedMl([at(0, 0), at(1, 4), at(2, 4), at(3, 4)])).toBeCloseTo(12, 5);
+    expect(dispensedMl([])).toBe(0);
   });
 });

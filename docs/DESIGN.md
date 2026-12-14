@@ -93,10 +93,37 @@ each screen has one primary action; labels are as short as the meaning allows.
 Group temperature and the group target while idle ("Group 93.3° / 94°"); the
 water (mix) temperature and the step target while brewing or rinsing. The DE1
 reports a placeholder 20° mix target when not pouring, so that target is not
-shown at rest, and a target below 40° is dropped. Tank percentage, adding
+shown at rest, and a target below 40° is dropped. Tank percentage (in 5 %
+steps, from the median of the last 30 s of level readings: the sensor swings
+by about ±2.5 mm, ±80 ml, even at rest), adding
 "Refill", "Too low for a brew" or "1 brew left" only when it matters. The
 scale's battery ("Scale 85%") whenever the scale reports one, amber at 20 % or
 below.
+
+### Screensaver and brightness
+
+Only the copy of the skin running inside Decaid's WebView on the tablet
+(detected from the user agent, as Streamline does) touches the screen: the
+brightness API controls the tablet whichever device calls it. The cover is a
+pure function of the machine's confirmed state, so a stale frame can't undo it.
+
+- When the machine is confirmed asleep (including when the skin loads while
+  it sleeps), a black cover with the time and "Tap to wake" fills the screen
+  and brightness drops to 10. The brightness in use before is remembered in
+  `filter3-skin/brightness`.
+- Tapping the cover wakes the machine and restores the remembered brightness
+  (or 100, which hands brightness back to the OS). The cover stays down for up
+  to 3 s while the wake is confirmed.
+- On load or wake with brightness still at or below 10 (left by a sleep, or by
+  another skin's screensaver), it is restored. A brightness set elsewhere
+  above 10 is left alone.
+- Touching the skin sends a presence heartbeat (`POST
+  /api/v1/machine/heartbeat`, at most every 30 s) so Decaid's auto-sleep timer
+  counts it as use.
+- The wake-lock is left to Decaid.
+
+On a tablet-sized screen the brew screen does not scroll, and the page never
+bounces or scrolls past its edges. Text is not selectable outside inputs.
 
 ### Navigation rail
 
@@ -163,8 +190,10 @@ in light and dark); pressure green; temperature red; targets dashed grey.
 A Filter3 brew stopped before 30 s is treated as abandoned: no review, and it
 does not replace the last brew.
 
-**Rinse** replaces both columns with one card: "Rinse 50 g", "Rinsing…" and
-Stop (or Cancel before it starts, with "Press COFFEE to rinse."). Then "Back to
+**Rinse** replaces both columns with one card: the target ("Target 50 g")
+from the moment it is armed, then once the rinse is running, the water
+dispensed (machine flow added up over time, with a bar towards the target)
+and the cup weight, with Stop (or Cancel before it starts, with "Press COFFEE to rinse."). Then "Back to
 Filter3…" and straight back to the home screen: no review, and the rinse never
 becomes the last brew. If restoring fails: "Couldn't switch back to Filter3."
 with Load Filter3.
@@ -210,9 +239,10 @@ drain against the set flow, peak pressure, and the same review form with Save.
 
 - Brewing: grinder, grind step (0.1, 0.5, 1), slurry check (Off by default,
   30 s, 100 s).
-- Rinse: amount.
-- Water tank: "Full tank" with "Set to now" and Reset, so the percentage
-  matches the actual tank, and "Stop a brew without enough water" (on by
+- Rinse: amount, and temperature: Filter3's starting temperature (default) or a
+  set one.
+- Water tank: "Full tank" with the tank's current volume, "Set to now" (from
+  the smoothed level) and Reset, so the percentage matches the actual tank, and "Stop a brew without enough water" (on by
   default).
 - Appearance: System, Light, Dark.
 - Connection, only when the page is opened outside Decaid.
@@ -372,7 +402,8 @@ Filter3.
    store (`filter3-skin/rinse-restore`) before changing anything, so a reload or
    crash can still restore it.
 2. Load a one-step rinse profile (`beverage_type: cleaning`, flow 4 ml/s,
-   92 °C, a 60 ml volume limit and a 30 s backstop) with
+   the temperature of Filter3's first step (94 °C on the tablet; 92 °C if that
+   can't be read, or the temperature set in Settings), a 60 ml volume limit and a 30 s backstop) with
    `context.targetYield = 50` and `context.targetWaterVolume = 50`. Decaid stops
    at 50 g with a scale, or at 50 ml of machine volume if the scale drops out.
    Cleaning brews are not saved to history.

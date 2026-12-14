@@ -1,6 +1,7 @@
 import { useEffect } from 'preact/hooks';
 import { lastError, machineMode, prefs, sleep, wake } from '../state/store';
 import { BrewIcon, DashboardIcon, HistoryIcon, SettingsIcon, SleepIcon, WakeIcon } from './components/icons';
+import { Screensaver } from './components/Screensaver';
 import { StatusBar } from './components/StatusBar';
 import { openShotId, tab, type Tab } from './nav';
 import { BrewScreen } from './screens/BrewScreen';
@@ -82,7 +83,7 @@ export function App() {
           </button>
         ) : null}
       </nav>
-      <main class="main">
+      <main class={current === 'brew' ? 'main fixed' : 'main'}>
         <StatusBar />
         {lastError.value ? (
           <div class="banner bad error-banner" role="alert">
@@ -94,6 +95,7 @@ export function App() {
         ) : null}
         {current === 'brew' ? <BrewScreen /> : current === 'history' ? <HistoryScreen /> : <SettingsScreen />}
       </main>
+      <Screensaver />
     </div>
   );
 }

@@ -22,13 +22,15 @@ browser. Light and dark modes follow the system setting.
 - **Next brew:** suggests how far to change the grind (for example "0.5 finer"), from a small per-bean model
   fitted to about 1,300 past brews. It works from measured EY, and before a coffee has one it falls back to
   the brew curve, the slurry check and taste. See [docs/DESIGN.md](docs/DESIGN.md#grind-advice).
-- **Rinse:** one button rinses the basket with a fixed amount of water (50 g by default, − and + beside it), then switches back
-  to Filter3 on its own.
+- **Rinse:** one button rinses the basket with a fixed amount of water (50 g by default, − and + beside it) at Filter3's
+  starting temperature, so the machine doesn't have to cool down for it, then switches back to Filter3 on its own.
 - **Status:** group temperature and its target (water temperature while brewing), tank level and the scale
   battery, with warnings only when something needs attention. While the machine warms up: "Heating · ready
   in ~0:25", estimated toward the point where the DE1 actually reports ready.
-- **Sleep:** a Sleep button in the navigation puts the machine to sleep; it becomes Wake while asleep.
-- **Settings:** grinder, slurry-check timing, rinse amount, the tank's full level, theme, and the Filter3
+- **Sleep:** a Sleep button in the navigation puts the machine to sleep. On the tablet a black screensaver with
+  the time covers the screen and dims it while the machine sleeps; tapping it wakes the machine and restores
+  brightness.
+- **Settings:** grinder, slurry-check timing, rinse amount and temperature, the tank's full level, theme, and the Filter3
   profile: stop weight (written to the profile and to Decaid's stop-at-weight together) and each step's time,
   flow and temperature.
 
@@ -84,7 +86,7 @@ undoes the imports.
 
 `scripts/smoke.mjs` drives the built skin in headless Chrome and saves screenshots (`static`, `brew`, `rinse`,
 `rinse-adopt`, which arms a rinse as another screen would and reloads, `low-water`, which fakes a low tank and
-starts a brew from outside the skin, `warmup`, which replays a warm-up over a faked machine stream, `grind-default`, or `r2`, which fakes a connected
+starts a brew from outside the skin, `warmup`, which replays a warm-up over a faked machine stream, `grind-default`, `saver` (as the tablet's WebView: sleep, screensaver and brightness), or `r2`, which fakes a connected
 refractometer). These modes write to the Decaid they point at: use a simulated instance, never the machine. In the Decaid repository, run it through `scripts/headless-chrome.sh run -- node …`.
 
 ## Licence

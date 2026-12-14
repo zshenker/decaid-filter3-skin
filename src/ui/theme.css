@@ -83,6 +83,8 @@ html,
 body {
   margin: 0;
   height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
   background: var(--bg);
   color: var(--text);
   font-family: var(--font);
@@ -94,6 +96,12 @@ body {
 
 #app {
   height: 100%;
+}
+
+input,
+textarea {
+  -webkit-user-select: text;
+  user-select: text;
 }
 
 button {
@@ -138,6 +146,8 @@ textarea {
 /* Shell */
 
 .shell {
+  -webkit-user-select: none;
+  user-select: none;
   display: grid;
   height: 100%;
   grid-template-columns: 88px 1fr;
@@ -201,7 +211,41 @@ textarea {
 .main {
   min-width: 0;
   overflow: auto;
+  overscroll-behavior: contain;
   padding: 24px;
+}
+
+@media (min-width: 900px) and (min-height: 600px) {
+  .main.fixed {
+    overflow: hidden;
+  }
+}
+
+.screensaver {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  background: #000;
+  color: rgba(255, 255, 255, 0.55);
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.saver-clock {
+  font-size: 120px;
+  font-weight: 300;
+  letter-spacing: -0.02em;
+}
+
+.saver-hint {
+  font-size: 17px;
+  color: rgba(255, 255, 255, 0.35);
 }
 
 .page {
@@ -1028,6 +1072,10 @@ textarea.field {
 .rinse-row > .btn:not(.grow) {
   min-width: 64px;
   font-size: 22px;
+}
+
+.rinse-progress > * {
+  flex: 1;
 }
 
 .rinse-card {

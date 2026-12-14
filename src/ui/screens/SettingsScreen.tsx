@@ -2,6 +2,7 @@ import { useEffect, useState } from 'preact/hooks';
 import type { Profile } from '../../api/types';
 import { saveGatewayHost, servedByDecaid } from '../../api/gateway';
 import { isFilter3, num, programmedWaterMl, timeEndS, updateStep, withStopWeight } from '../../domain/profile';
+import { filter3StartTempC } from '../../domain/rinse';
 import { DEFAULT_FULL_MM, levelToMl } from '../../domain/water';
 import { gatewayHost, prefs, savePrefs, start, stopWeight, updateWorkflow, waterLevels, workflow } from '../../state/store';
 import type { Prefs } from '../../state/prefs';
@@ -12,6 +13,7 @@ export function SettingsScreen() {
   const p = prefs.value;
   const set = <K extends keyof Prefs>(key: K, value: Prefs[K]) => void savePrefs({ ...p, [key]: value });
   const wf = workflow.value;
+  const filter3TempC = wf && isFilter3(wf.profile) ? filter3StartTempC(wf.profile) : null;
 
   return (
     <div class="page narrow">
@@ -75,7 +77,40 @@ export function SettingsScreen() {
               onChange={(v) => set('rinse', { ...p.rinse, amountG: v })}
             />
           </div>
+          <div class="list-row">
+            <span>
+              <span class="label">Temperature</span>
+              {p.rinse.matchFilter3Temp ? (
+                <div class="hint num">{filter3TempC == null ? `${p.rinse.temperatureC}° until Filter3 loads` : `${filter3TempC}°`}</div>
+              ) : null}
+            </span>
+            <Segmented<'match' | 'set'>
+              label="Rinse temperature"
+              value={p.rinse.matchFilter3Temp ? 'match' : 'set'}
+              options={[
+                { value: 'match', label: 'Filter3 start' },
+                { value: 'set', label: 'Set' },
+              ]}
+              onChange={(v) => set('rinse', { ...p.rinse, matchFilter3Temp: v === 'match' })}
+            />
+          </div>
+          {p.rinse.matchFilter3Temp ? null : (
+            <div class="list-row">
+              <span class="label">Rinse at</span>
+              <Stepper
+                label="rinse temperature"
+                value={p.rinse.temperatureC}
+                step={1}
+                min={70}
+                max={100}
+                digits={0}
+                unit="°"
+                onChange={(v) => set('rinse', { ...p.rinse, temperatureC: v })}
+              />
+            </div>
+          )}
         </div>
+        <p class="list-footer">Rinsing at Filter3's starting temperature means the machine doesn't have to cool down or heat up between the rinse and the brew.</p>
       </section>
 
       <section class="list-group">
@@ -84,7 +119,10 @@ export function SettingsScreen() {
           <div class="list-row">
             <span>
               <span class="label">Full tank</span>
-              <div class="hint num">{levelToMl(p.tankFullMm)} ml</div>
+              <div class="hint num">
+                {levelToMl(p.tankFullMm)} ml
+                {waterLevels.value ? ` · now ${levelToMl(waterLevels.value.currentLevel)} ml` : ''}
+              </div>
             </span>
             <span class="row">
               <button
@@ -113,7 +151,7 @@ export function SettingsScreen() {
           </div>
         </div>
         <p class="list-footer">
-          Fill the tank, then tap Set to now. With stopping on, a Filter3 brew that the tank can't finish is stopped
+          Fill the tank to the top, wait half a minute for the reading to settle, then tap Set to now. With stopping on, a Filter3 brew that the tank can't finish is stopped
           as soon as COFFEE starts it.
         </p>
       </section>

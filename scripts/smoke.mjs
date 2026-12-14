@@ -19,6 +19,10 @@ const context = await chromium.launchPersistentContext(process.env.CHROME_PROFIL
   headless: true,
   viewport: viewports[0],
   deviceScaleFactor: 1,
+  userAgent:
+    mode === 'saver'
+      ? 'Mozilla/5.0 (Linux; Android 12; T50 Build/SP1A; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/120.0 Mobile Safari/537.36'
+      : undefined,
 });
 const errors = [];
 try {
@@ -165,6 +169,32 @@ try {
     console.log('after ready: heating chip', await page.locator('.statusbar').getByText('Heating').count(), '| Start button', await page.getByRole('button', { name: 'Start', exact: true }).count());
   }
 
+  if (mode === 'saver') {
+    const api = new URL(url).searchParams.get('gateway') ?? 'localhost:8080';
+    const get = (path) => fetch(`http://${api}${path}`).then((r) => r.json());
+    const status = async (label) => {
+      const [display, machineState] = await Promise.all([get('/api/v1/display'), get('/api/v1/machine/state')]);
+      console.log(label, '| machine:', machineState.state.state, '| brightness:', display.requestedBrightness, '| cover:', await page.locator('.screensaver').count());
+    };
+    await page.waitForTimeout(2000);
+    await status('loaded');
+    if (await page.locator('.screensaver').count()) {
+      await page.locator('.screensaver').click();
+      await page.waitForTimeout(3500);
+      await status('after tapping the cover');
+    }
+    await page.getByRole('button', { name: 'Sleep' }).click();
+    await page.waitForTimeout(3000);
+    await status('after Sleep');
+    await shot('saver');
+    await page.locator('.screensaver').click();
+    await page.waitForTimeout(3500);
+    await status('after tapping the cover');
+    await page.mouse.wheel(0, 600);
+    await page.waitForTimeout(500);
+    console.log('brew screen scrollTop after a wheel scroll:', await page.locator('main').evaluate((el) => el.scrollTop));
+  }
+
   if (mode === 'grind-default') {
     const api = new URL(url).searchParams.get('gateway') ?? 'localhost:8080';
     const wf = await fetch(`http://${api}/api/v1/workflow`).then((r) => r.json());
@@ -231,6 +261,12 @@ try {
     await page.getByRole('button', { name: 'More rinse water' }).click();
     await page.waitForTimeout(500);
     await page.getByRole('button', { name: /Rinse \d+ g/ }).click();
+    await page.locator('.rinse-card .stat').first().waitFor();
+    console.log('rinse card at start:', (await page.locator('.rinse-card').innerText()).replace(/\s+/g, ' '));
+    const api = new URL(url).searchParams.get('gateway') ?? 'localhost:8080';
+    const rinseWf = await fetch(`http://${api}/api/v1/workflow`).then((r) => r.json());
+    console.log('rinse profile temperature:', rinseWf.profile.steps[0].temperature);
+    await shot('rinse-start');
     await page.waitForTimeout(3000);
     await shot('rinse-running');
     await page.waitForFunction(() => !document.querySelector('.rinse-card'), null, { timeout: 120000 });

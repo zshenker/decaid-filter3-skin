@@ -74,6 +74,18 @@ export class DecaidClient {
     return this.send('PUT', `/api/v1/machine/state/${state}`);
   }
 
+  display(): Promise<{ brightness: number; requestedBrightness: number }> {
+    return this.request('/api/v1/display');
+  }
+
+  setBrightness(brightness: number): Promise<unknown> {
+    return this.send('PUT', '/api/v1/display/brightness', { brightness });
+  }
+
+  heartbeat(): Promise<unknown> {
+    return this.send('POST', '/api/v1/machine/heartbeat');
+  }
+
   tare(): Promise<unknown> {
     return this.send('PUT', '/api/v1/scale/tare');
   }

@@ -1,6 +1,6 @@
 import { servedByDecaid } from '../../api/gateway';
 import { adviceLabel, type SlurryCheck } from '../../domain/advice';
-import { projectStop, type Sample } from '../../domain/metrics';
+import { dispensedMl, projectStop, type Sample } from '../../domain/metrics';
 import { phaseAt, stopConditionMismatch, withStopWeight } from '../../domain/profile';
 import { temperatureReading } from '../../domain/machine';
 import { isRinseWorkflow } from '../../domain/rinse';
@@ -39,7 +39,7 @@ import {
 import { nextAdvice } from '../../state/grind';
 import { BrewChart } from '../components/BrewChart';
 import { CoffeePicker } from '../components/CoffeePicker';
-import { Segmented, Stepper } from '../components/controls';
+import { Segmented, Stat, Stepper } from '../components/controls';
 import { DropIcon } from '../components/icons';
 import { clock, fixed, ratio, readyText } from '../format';
 import { showShot } from '../nav';
@@ -175,6 +175,28 @@ function RinseButton() {
   );
 }
 
+function RinseStats(props: { amount: number; running: boolean }) {
+  const samples = props.running && session.value?.kind === 'rinse' ? session.value.samples : [];
+  const water = Math.round(dispensedMl(samples));
+  const weight = scaleConnected.value ? (scale.value?.weight ?? null) : null;
+  return (
+    <>
+      <div class="row rinse-progress">
+        <Stat label="Target" value={props.amount} unit="g" />
+        {props.running ? <Stat label="Water" value={water} unit="ml" /> : null}
+        {props.running ? (
+          <Stat label="Cup" value={weight == null ? '–' : Math.max(0, weight).toFixed(0)} unit="g" />
+        ) : null}
+      </div>
+      {props.running ? (
+        <div class="progress" role="progressbar" aria-valuemin={0} aria-valuemax={props.amount} aria-valuenow={water}>
+          <div style={{ width: `${Math.min(100, (water / props.amount) * 100)}%` }} />
+        </div>
+      ) : null}
+    </>
+  );
+}
+
 function RinseCard() {
   const stage = rinseStage.value;
   const amount = prefs.value.rinse.amountG;
@@ -191,9 +213,14 @@ function RinseCard() {
     <div class="card stack rinse-card" aria-live="polite">
       <div class="row phase-now">
         <DropIcon />
-        Rinse <span class="num">{amount} g</span>
+        Rinse
       </div>
-      {status[stage] ? <div class={stage === 'error' ? 'bad-text' : 'muted'}>{status[stage]}</div> : null}
+      {stage === 'loading' || stage === 'armed' || stage === 'running' ? (
+        <RinseStats amount={amount} running={stage === 'running'} />
+      ) : null}
+      {status[stage] && stage !== 'running' ? (
+        <div class={stage === 'error' ? 'bad-text' : 'muted'}>{status[stage]}</div>
+      ) : null}
       {stage === 'armed' ? (
         <button class="btn large block" onClick={() => void cancelRinse()}>
           Cancel

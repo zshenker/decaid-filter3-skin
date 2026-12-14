@@ -41,7 +41,7 @@ export function waterStatus(
 }
 
 export function tankLabel(status: WaterStatus): string {
-  const base = `Tank ${status.percent}%`;
+  const base = `Tank ${Math.round(status.percent / 5) * 5}%`;
   if (status.severity === 'empty') return `${base} · Refill`;
   if (status.severity === 'low') return `${base} · Too low for a brew`;
   return status.brewsLeft === 1 ? `${base} · 1 brew left` : base;
@@ -57,4 +57,21 @@ export function waterNeed(status: WaterStatus | null, brewMl: number, rinseMl: n
   if (!status) return { canBrew: true, canRinse: true, shortMl: 0 };
   const shortMl = Math.max(0, Math.round(brewMl - status.usableMl));
   return { canBrew: shortMl === 0, canRinse: status.usableMl >= rinseMl, shortMl };
+}
+
+export const LEVEL_WINDOW_MS = 30_000;
+
+export interface LevelReading {
+  t: number;
+  mm: number;
+}
+
+export function smoothLevel(readings: LevelReading[], now: number, windowMs = LEVEL_WINDOW_MS): number | null {
+  const recent = readings
+    .filter((r) => r.t >= now - windowMs)
+    .map((r) => r.mm)
+    .sort((a, b) => a - b);
+  if (recent.length === 0) return null;
+  const mid = Math.floor(recent.length / 2);
+  return recent.length % 2 ? recent[mid] : (recent[mid - 1] + recent[mid]) / 2;
 }

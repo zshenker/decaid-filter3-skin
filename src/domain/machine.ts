@@ -15,12 +15,13 @@ export function temperatureReading(snap: MachineSnapshot, brewing: boolean): Tem
   return { label, now, target: target >= MIN_TARGET_C ? target : null };
 }
 
+export function isValidGrind(value: string | null | undefined): boolean {
+  const n = Number.parseFloat(value ?? '');
+  return Number.isFinite(n) && n > 0;
+}
+
 export function pickGrind(candidates: (string | null | undefined)[], fallback: number): string {
-  const valid = candidates.find((value) => {
-    const n = Number.parseFloat(value ?? '');
-    return Number.isFinite(n) && n > 0;
-  });
-  return valid ?? fallback.toFixed(1);
+  return candidates.find(isValidGrind) ?? fallback.toFixed(1);
 }
 
 const HEATING_STATES = new Set(['heating', 'preheating', 'booting']);

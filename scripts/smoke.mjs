@@ -136,18 +136,18 @@ try {
     });
     await page.reload();
     await page.waitForTimeout(1500);
-    const frame = (group, substate) =>
+    const frame = (group, substate, mix = group) =>
       JSON.stringify({
         timestamp: new Date().toISOString(),
         state: { state: 'idle', substate },
         flow: 0, pressure: 0, targetFlow: 0, targetPressure: 0,
-        mixTemperature: group, groupTemperature: group,
+        mixTemperature: mix, groupTemperature: group,
         targetMixTemperature: 30, targetGroupTemperature: 94,
         profileFrame: 0, steamTemperature: 0,
       });
     let group = 70;
     for (let i = 0; i < 90; i++) {
-      machineSocket.send(frame(group, 'preparingForShot'));
+      machineSocket.send(frame(group, 'preparingForShot', i >= 80 ? 92.4 : group));
       group += 0.3 / 4;
       await page.waitForTimeout(250);
       if (i === 30 || i === 60 || i === 85) {
@@ -157,7 +157,26 @@ try {
     await shot('warmup-heating');
     machineSocket.send(frame(group, 'idle'));
     await page.waitForTimeout(800);
+    await page.waitForTimeout(1500);
+    const api = new URL(url).searchParams.get('gateway') ?? 'localhost:8080';
+    const records = await fetch(`http://${api}/api/v1/store/filter3-skin/warmups`).then((r) => r.json());
+    const last = records?.[records.length - 1];
+    console.log('recorded warm-ups:', records?.length, '| last:', JSON.stringify({ ...last, samples: last?.samples.length }));
     console.log('after ready: heating chip', await page.locator('.statusbar').getByText('Heating').count(), '| Start button', await page.getByRole('button', { name: 'Start', exact: true }).count());
+  }
+
+  if (mode === 'grind-default') {
+    const api = new URL(url).searchParams.get('gateway') ?? 'localhost:8080';
+    const wf = await fetch(`http://${api}/api/v1/workflow`).then((r) => r.json());
+    await fetch(`http://${api}/api/v1/workflow`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ context: { ...wf.context, grinderSetting: '0.0' } }),
+    });
+    await page.reload();
+    await page.waitForTimeout(3000);
+    const after = await fetch(`http://${api}/api/v1/workflow`).then((r) => r.json());
+    console.log('grind shown:', await page.getByRole('spinbutton', { name: 'grind' }).innerText(), '| saved in workflow:', after.context.grinderSetting);
   }
 
   if (mode === 'low-water') {

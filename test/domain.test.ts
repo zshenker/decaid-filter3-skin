@@ -527,3 +527,72 @@ describe('nextCountdown', () => {
     expect(nextCountdown(60_000, null, 1_000)).toBeNull();
   });
 });
+
+import { isValidGrind } from '../src/domain/machine';
+import { addSample, finishRecord, keepRecord, MIX_NEAR_TARGET_C, startRecord } from '../src/domain/warmup';
+
+describe('isValidGrind', () => {
+  it('accepts positive settings only', () => {
+    expect(isValidGrind('2.0')).toBe(true);
+    expect(isValidGrind('0.0')).toBe(false);
+    expect(isValidGrind(null)).toBe(false);
+    expect(isValidGrind('')).toBe(false);
+  });
+});
+
+describe('almost ready cue', () => {
+  it('reports ready as imminent once the mix water nears the group target', () => {
+    const points = [
+      { t: 0, c: 77 },
+      { t: 12_000, c: 80.6 },
+    ];
+    expect(warmupEstimateS(points, 94)).toBe(11);
+    expect(warmupEstimateS(points, 94, 94 - MIX_NEAR_TARGET_C)).toBe(0);
+    expect(warmupEstimateS(points, 94, 80)).toBe(11);
+  });
+});
+
+describe('warm-up recording', () => {
+  const snap = (group: number, mix: number, substate = 'preparingForShot') =>
+    ({
+      timestamp: '',
+      state: { state: 'idle', substate },
+      flow: 0,
+      pressure: 0,
+      targetFlow: 0,
+      targetPressure: 0,
+      mixTemperature: mix,
+      groupTemperature: group,
+      targetMixTemperature: 30,
+      targetGroupTemperature: 94,
+      profileFrame: 0,
+      steamTemperature: 0,
+    }) as MachineSnapshot;
+
+  it('samples about once a second with the estimate shown at the time', () => {
+    let r = startRecord(snap(19.3, 19), 'sleeping', 1_000);
+    r = addSample(r, snap(19.5, 19.1), 1_400, null);
+    r = addSample(r, snap(20.1, 19.4), 2_100, 120);
+    expect(r.prevState).toBe('sleeping');
+    expect(r.targetC).toBe(94);
+    expect(r.samples).toEqual([
+      [0, 19.3, 19, null],
+      [1.1, 20.1, 19.4, 120],
+    ]);
+  });
+
+  it('records where the machine reported ready', () => {
+    const r = finishRecord(startRecord(snap(80, 79), 'idle', 0), snap(83.7, 92.5, 'idle'), 144_000);
+    expect(r).toMatchObject({ readyS: 144, readyGroupC: 83.7, readyMixC: 92.5 });
+  });
+
+  it('keeps the newest records, skips duplicates from a second screen and very short warm-ups', () => {
+    const base = finishRecord(startRecord(snap(80, 79), 'idle', 0), snap(84, 92, 'idle'), 60_000);
+    const other = { ...base, startedAt: new Date(30_000).toISOString() };
+    expect(keepRecord([base], other, 20)).toEqual([base]);
+    const later = { ...base, startedAt: new Date(600_000).toISOString() };
+    expect(keepRecord([base], later, 1)).toEqual([later]);
+    const blip = finishRecord(startRecord(snap(80, 79), 'idle', 0), snap(84, 92, 'idle'), 3_000);
+    expect(keepRecord([], blip, 20)).toEqual([]);
+  });
+});

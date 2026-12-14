@@ -16,8 +16,17 @@ import type {
 } from '../api/types';
 import type { SlurryCheck } from '../domain/advice';
 import { cleanCoffeeName, distinctCoffees } from '../domain/coffee';
-import { isHeating, pickGrind } from '../domain/machine';
-import { nextCountdown, warmupEstimateS, type TempPoint } from '../domain/warmup';
+import { isHeating, isValidGrind, pickGrind } from '../domain/machine';
+import {
+  addSample,
+  finishRecord,
+  keepRecord,
+  nextCountdown,
+  startRecord,
+  warmupEstimateS,
+  type TempPoint,
+  type WarmupRecord,
+} from '../domain/warmup';
 import { computeMetrics, samplesFrom, type BrewMetrics, type Sample } from '../domain/metrics';
 import { FILTER3_TITLE, isFilter3, num, phasesOf, programmedWaterMl, stopWeightOf, timeEndS } from '../domain/profile';
 import {
@@ -203,6 +212,7 @@ async function refresh(): Promise<void> {
       memory.value = storedMemory ?? {};
     });
     await recoverRinse();
+    await saveShownGrind();
     if (!lastBrew.value) await loadLastBrew();
     await loadRecentCoffees();
     const bags = await api.storeGet<{ coffees?: OpenBag[] }>('coffees').catch(() => null);
@@ -257,18 +267,40 @@ export const readyInS = computed(() => {
   return endsAt == null ? null : Math.max(0, Math.ceil((endsAt - clockNow.value) / 1000));
 });
 
+const WARMUPS_KEY = 'warmups';
+const MAX_WARMUPS = 15;
+let warmupRecord: WarmupRecord | null = null;
+let lastSteadyState: string | null = null;
+
 function trackWarmup(snap: MachineSnapshot): void {
+  const now = Date.now();
   if (!isHeating(snap)) {
     warmPoints = [];
     if (readyAt.value != null) readyAt.value = null;
+    if (warmupRecord) void saveWarmup(finishRecord(warmupRecord, snap, now));
+    warmupRecord = null;
+    lastSteadyState = snap.state.state;
     return;
   }
-  const now = Date.now();
   warmPoints = [...warmPoints.filter((p) => p.t >= now - WARM_HISTORY_MS), { t: now, c: snap.groupTemperature }];
-  const next = nextCountdown(readyAt.value, warmupEstimateS(warmPoints, snap.targetGroupTemperature), now);
+  const estimate = warmupEstimateS(warmPoints, snap.targetGroupTemperature, snap.mixTemperature);
+  const next = nextCountdown(readyAt.value, estimate, now);
   if (next !== readyAt.value) {
     clockNow.value = now;
     readyAt.value = next;
+  }
+  const shown = next == null ? null : Math.max(0, Math.round((next - now) / 1000));
+  warmupRecord = warmupRecord ? addSample(warmupRecord, snap, now, shown) : startRecord(snap, lastSteadyState, now);
+}
+
+async function saveWarmup(record: WarmupRecord): Promise<void> {
+  const api = client.value;
+  try {
+    const existing = (await api.storeGet<WarmupRecord[]>(WARMUPS_KEY)) ?? [];
+    const next = keepRecord(existing, record, MAX_WARMUPS);
+    if (next !== existing) await api.storeSet(WARMUPS_KEY, next);
+  } catch (error) {
+    console.error(error);
   }
 }
 
@@ -436,6 +468,13 @@ export async function updateWorkflow(patch: Partial<Workflow>): Promise<void> {
   }
 }
 
+async function saveShownGrind(): Promise<void> {
+  const wf = workflow.value;
+  if (!wf || !isFilter3(wf.profile) || isValidGrind(wf.context?.grinderSetting)) return;
+  if (machine.value?.state.state === 'espresso' || rinseStage.value !== 'idle') return;
+  await setBrewInputs({ grindSetting: brewInputs.value.grindSetting });
+}
+
 export async function setBrewInputs(patch: { coffeeName?: string; doseG?: number; grindSetting?: string }): Promise<void> {
   const ctx = workflow.value?.context ?? {};
   const next: WorkflowContext = { ...ctx };
@@ -540,6 +579,7 @@ export async function loadFilter3(): Promise<void> {
       context: { ...(workflow.value?.context ?? {}), targetYield, targetWaterVolume: null },
     });
     if (rinseStage.value === 'error') rinseStage.value = 'idle';
+    await saveShownGrind();
   } catch (error) {
     report(error);
   }

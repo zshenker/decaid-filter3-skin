@@ -84,7 +84,7 @@ undoes the imports.
 
 `scripts/smoke.mjs` drives the built skin in headless Chrome and saves screenshots (`static`, `brew`, `rinse`,
 `rinse-adopt`, which arms a rinse as another screen would and reloads, `low-water`, which fakes a low tank and
-starts a brew from outside the skin, `warmup`, which replays a warm-up over a faked machine stream, or `r2`, which fakes a connected
+starts a brew from outside the skin, `warmup`, which replays a warm-up over a faked machine stream, `grind-default`, or `r2`, which fakes a connected
 refractometer). These modes write to the Decaid they point at: use a simulated instance, never the machine. In the Decaid repository, run it through `scripts/headless-chrome.sh run -- node …`.
 
 ## Licence

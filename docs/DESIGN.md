@@ -116,7 +116,9 @@ right. One column on a phone.
 - Coffee (recent names, or New…), Dose (step 0.5 g, with the ratio to the stop
   weight as a hint) and Grind. These write straight to the workflow context, so
   Decaid saves them with the shot. With nothing set, Dose is 22 g and Grind is
-  2.0; a grind of 0 or below counts as not set.
+  the last grind used, or 2.0; a grind of 0 or below counts as not set. When
+  Filter3 is loaded without a grind, the skin writes the grind it shows into
+  the workflow, so a brew that is never reviewed still records it.
 - "Press COFFEE to start" on a machine with a group-head controller (the
   tablet's DE1Pro has one: Decaid cannot start a brew remotely, see
   `doc/device-notes/de1.md`), or a Start button otherwise. When the machine is
@@ -329,7 +331,20 @@ it says anything) toward the target minus 10 °C. In the #1396 recording this
 was within a few seconds over the second half and ran low in the first
 minute, before the bend. The countdown ticks every second and only jumps when
 a new estimate differs by more than 8 s. It reads "ready in ~0:25", then
-"almost ready" in the last 5 s.
+"almost ready" in the last 5 s, or as soon as the mix water comes within 3 °C
+of the group target: in the #1396 recording the mix temperature jumped from 79
+to 92 °C in the 10 s before ready.
+
+Every warm-up the skin sees is recorded to the Decaid key-value store as
+`filter3-skin/warmups` (the newest 15). Each record holds the start time, the
+state before warming (`sleeping` for a cold start, `idle` for a reheat), the
+group target and starting temperature, one sample a second of
+`[seconds, group °C, mix °C, shown estimate]`, and when and at what
+temperatures the machine reported ready. Nothing is sent to the machine. A
+second screen recording the same warm-up is skipped (records starting within
+60 s of each other count as one), as are warm-ups under 5 s. These are the
+recordings #1396 asks for, and the data a two-phase estimator would need. Read
+them with `curl http://<tablet>:8080/api/v1/store/filter3-skin/warmups`.
 
 ## Water check
 

@@ -31,6 +31,7 @@ import {
   tare,
   timeEnd,
   updateWorkflow,
+  readyInS,
   wake,
   waterCheck,
   workflow,
@@ -40,7 +41,7 @@ import { BrewChart } from '../components/BrewChart';
 import { CoffeePicker } from '../components/CoffeePicker';
 import { Segmented, Stepper } from '../components/controls';
 import { DropIcon } from '../components/icons';
-import { clock, fixed, ratio } from '../format';
+import { clock, fixed, ratio, readyText } from '../format';
 import { showShot } from '../nav';
 import { ReviewSheet } from './ReviewSheet';
 
@@ -353,8 +354,11 @@ function StartPrompt() {
       );
     case 'heating':
       return (
-        <div class="start-prompt muted num">
-          Heating {fixed(heat?.now, 0)}°{heat?.target != null ? ` / ${fixed(heat.target, 0)}°` : ''}
+        <div class="start-prompt stack num">
+          <span>{readyInS.value != null ? `Heating · ${readyText(readyInS.value)}` : 'Heating'}</span>
+          <span class="small muted">
+            Group {fixed(heat?.now, 0)}°{heat?.target != null ? ` / ${fixed(heat.target, 0)}°` : ''}
+          </span>
         </div>
       );
     case 'attention':

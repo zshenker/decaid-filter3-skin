@@ -22,3 +22,10 @@ export function pickGrind(candidates: (string | null | undefined)[], fallback: n
   });
   return valid ?? fallback.toFixed(1);
 }
+
+const HEATING_STATES = new Set(['heating', 'preheating', 'booting']);
+
+export function isHeating(snap: MachineSnapshot): boolean {
+  if (HEATING_STATES.has(snap.state.state)) return true;
+  return snap.state.state === 'idle' && snap.state.substate === 'preparingForShot';
+}

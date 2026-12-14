@@ -1,7 +1,8 @@
 
 import { temperatureReading } from '../../domain/machine';
 import { tankLabel } from '../../domain/water';
-import { apiOnline, machine, machineMode, scale, scaleConnected, tank } from '../../state/store';
+import { apiOnline, machine, machineMode, readyInS, scale, scaleConnected, tank } from '../../state/store';
+import { readyText } from '../format';
 import { fixed } from '../format';
 
 const MODE_CHIP: Partial<Record<string, { text: string; tone: '' | 'warn' | 'bad' }>> = {
@@ -26,7 +27,12 @@ export function StatusBar() {
 
   return (
     <div class="statusbar" role="status">
-      {modeChip ? <span class={`chip ${modeChip.tone}`}>{modeChip.text}</span> : null}
+      {modeChip ? (
+        <span class={`chip num ${modeChip.tone}`}>
+          {modeChip.text}
+          {mode === 'heating' && readyInS.value != null ? ` · ${readyText(readyInS.value)}` : ''}
+        </span>
+      ) : null}
       {apiOnline.value && temp ? (
         <span class="chip num" title={`${temp.label} temperature, now / target`}>
           {temp.label} {fixed(temp.now)}°

@@ -129,6 +129,37 @@ try {
     await shot('r2-filled');
   }
 
+  if (mode === 'warmup') {
+    let machineSocket = null;
+    await page.routeWebSocket(/\/ws\/v1\/machine\/snapshot/, (ws) => {
+      machineSocket = ws;
+    });
+    await page.reload();
+    await page.waitForTimeout(1500);
+    const frame = (group, substate) =>
+      JSON.stringify({
+        timestamp: new Date().toISOString(),
+        state: { state: 'idle', substate },
+        flow: 0, pressure: 0, targetFlow: 0, targetPressure: 0,
+        mixTemperature: group, groupTemperature: group,
+        targetMixTemperature: 30, targetGroupTemperature: 94,
+        profileFrame: 0, steamTemperature: 0,
+      });
+    let group = 70;
+    for (let i = 0; i < 90; i++) {
+      machineSocket.send(frame(group, 'preparingForShot'));
+      group += 0.3 / 4;
+      await page.waitForTimeout(250);
+      if (i === 30 || i === 60 || i === 85) {
+        console.log(`${(i / 4).toFixed(0)} s, group ${group.toFixed(1)}:`, (await page.locator('.statusbar .chip').first().innerText()).replace(/\n/g, ' '), '|', (await page.locator('.start-prompt').innerText()).replace(/\n/g, ' | '));
+      }
+    }
+    await shot('warmup-heating');
+    machineSocket.send(frame(group, 'idle'));
+    await page.waitForTimeout(800);
+    console.log('after ready: heating chip', await page.locator('.statusbar').getByText('Heating').count(), '| Start button', await page.getByRole('button', { name: 'Start', exact: true }).count());
+  }
+
   if (mode === 'low-water') {
     const api = new URL(url).searchParams.get('gateway') ?? 'localhost:8080';
     await page.routeWebSocket(/\/ws\/v1\/machine\/waterLevels/, (ws) => {

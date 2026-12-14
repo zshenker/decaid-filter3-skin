@@ -25,7 +25,8 @@ browser. Light and dark modes follow the system setting.
 - **Rinse:** one button rinses the basket with a fixed amount of water (50 g by default, − and + beside it), then switches back
   to Filter3 on its own.
 - **Status:** group temperature and its target (water temperature while brewing), tank level and the scale
-  battery, with warnings only when something needs attention.
+  battery, with warnings only when something needs attention. While the machine warms up: "Heating · ready
+  in ~0:25", estimated toward the point where the DE1 actually reports ready.
 - **Sleep:** a Sleep button in the navigation puts the machine to sleep; it becomes Wake while asleep.
 - **Settings:** grinder, slurry-check timing, rinse amount, the tank's full level, theme, and the Filter3
   profile: stop weight (written to the profile and to Decaid's stop-at-weight together) and each step's time,
@@ -83,7 +84,7 @@ undoes the imports.
 
 `scripts/smoke.mjs` drives the built skin in headless Chrome and saves screenshots (`static`, `brew`, `rinse`,
 `rinse-adopt`, which arms a rinse as another screen would and reloads, `low-water`, which fakes a low tank and
-starts a brew from outside the skin, or `r2`, which fakes a connected
+starts a brew from outside the skin, `warmup`, which replays a warm-up over a faked machine stream, or `r2`, which fakes a connected
 refractometer). These modes write to the Decaid they point at: use a simulated instance, never the machine. In the Decaid repository, run it through `scripts/headless-chrome.sh run -- node …`.
 
 ## Licence

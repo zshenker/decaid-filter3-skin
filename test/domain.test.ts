@@ -464,3 +464,66 @@ describe('waterNeed', () => {
     expect(waterNeed(null, 313, 50)).toEqual({ canBrew: true, canRinse: true, shortMl: 0 });
   });
 });
+
+import { isHeating } from '../src/domain/machine';
+import { nextCountdown, warmupEstimateS } from '../src/domain/warmup';
+
+describe('isHeating', () => {
+  const snap = (state: string, substate: string) =>
+    ({
+      timestamp: '',
+      state: { state, substate },
+      flow: 0,
+      pressure: 0,
+      targetFlow: 0,
+      targetPressure: 0,
+      mixTemperature: 80,
+      groupTemperature: 70,
+      targetMixTemperature: 20,
+      targetGroupTemperature: 94,
+      profileFrame: 0,
+      steamTemperature: 0,
+    }) as MachineSnapshot;
+
+  it('follows the DE1, which reports warm-up as idle while preparing', () => {
+    expect(isHeating(snap('idle', 'preparingForShot'))).toBe(true);
+    expect(isHeating(snap('heating', 'idle'))).toBe(true);
+  });
+
+  it('trusts the machine once it says idle, even with the group below target', () => {
+    expect(isHeating(snap('idle', 'idle'))).toBe(false);
+  });
+});
+
+describe('warmupEstimateS', () => {
+  const at = (s: number, c: number) => ({ t: s * 1000, c });
+
+  it('waits for a clear rise before estimating', () => {
+    expect(warmupEstimateS([at(0, 19.3), at(5, 20)], 94)).toBeNull();
+    expect(warmupEstimateS([at(0, 50), at(12, 50.2)], 94)).toBeNull();
+  });
+
+  it('aims at the DE1 ready point, 10 degrees below the group target (issue 1396 recording)', () => {
+    const points = [at(110, 73.4), at(116, 75.2), at(122, 77.0)];
+    expect(warmupEstimateS(points, 94)).toBe(23);
+  });
+
+  it('says ready is imminent once past the ready point', () => {
+    expect(warmupEstimateS([at(0, 83), at(12, 84.5)], 94)).toBe(0);
+  });
+});
+
+describe('nextCountdown', () => {
+  it('keeps counting down while new estimates roughly agree', () => {
+    expect(nextCountdown(60_000, 52, 10_000)).toBe(60_000);
+  });
+
+  it('jumps when an estimate disagrees by more than 8 s', () => {
+    expect(nextCountdown(60_000, 20, 10_000)).toBe(30_000);
+  });
+
+  it('starts and clears with the estimate', () => {
+    expect(nextCountdown(null, 30, 1_000)).toBe(31_000);
+    expect(nextCountdown(60_000, null, 1_000)).toBeNull();
+  });
+});

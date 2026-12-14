@@ -120,8 +120,8 @@ right. One column on a phone.
 - "Press COFFEE to start" on a machine with a group-head controller (the
   tablet's DE1Pro has one: Decaid cannot start a brew remotely, see
   `doc/device-notes/de1.md`), or a Start button otherwise. When the machine is
-  not ready, this line becomes "Asleep" with Wake, "Heating 78° / 94°", "Busy"
-  or "Refill the water tank." When the usable water (above the DE1's refill
+  not ready, this line becomes "Asleep" with Wake, "Heating · ready in ~0:25"
+  over "Group 77° / 94°" (see *Warm-up*), "Busy" or "Refill the water tank." When the usable water (above the DE1's refill
   point) is less than the Filter3 profile's programmed water, it becomes "Not
   enough water to finish a brew: about 118 ml short. Refill the tank." and
   Start is not offered. See *Water check*.
@@ -310,6 +310,26 @@ restore it with `--restore`.
 
 The parameters are aggregate statistics; the brew data itself stays out of
 the repository (`analysis/data/` is ignored).
+
+## Warm-up
+
+A DE1 never reports a `heating` state through Decaid: while it warms up it
+reports `idle` with substate `preparingForShot` (the firmware's heat-water-tank,
+heat-water-heater and stabilize-mix-temperature substates), and plain `idle`
+once it is ready. The skin shows Heating for that substate and for `heating`,
+`preheating` and `booting`, and trusts the machine once it says idle.
+
+The DE1 reports ready with the group head about 10 °C below its target, not at
+the target (decentespresso/decaid#1396). The bundled time-to-ready plugin
+counts to the full target, so on this machine it reads 40-90 s high in the
+second half of a warm-up and can jump from 50 s to 150 s at the bend in the
+heating curve. The skin therefore makes its own estimate: the group
+temperature's rate over the last 12 s (at least 8 s and a 0.5 °C rise before
+it says anything) toward the target minus 10 °C. In the #1396 recording this
+was within a few seconds over the second half and ran low in the first
+minute, before the bend. The countdown ticks every second and only jumps when
+a new estimate differs by more than 8 s. It reads "ready in ~0:25", then
+"almost ready" in the last 5 s.
 
 ## Water check
 

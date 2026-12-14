@@ -16,7 +16,8 @@ import type {
 } from '../api/types';
 import type { SlurryCheck } from '../domain/advice';
 import { cleanCoffeeName, distinctCoffees } from '../domain/coffee';
-import { pickGrind } from '../domain/machine';
+import { isHeating, pickGrind } from '../domain/machine';
+import { nextCountdown, warmupEstimateS, type TempPoint } from '../domain/warmup';
 import { computeMetrics, samplesFrom, type BrewMetrics, type Sample } from '../domain/metrics';
 import { FILTER3_TITLE, isFilter3, num, phasesOf, programmedWaterMl, stopWeightOf, timeEndS } from '../domain/profile';
 import {
@@ -103,6 +104,7 @@ export const machineMode = computed<MachineMode>(() => {
   if (!apiOnline.value || !snap) return 'offline';
   if (rinseStage.value !== 'idle') return 'rinsing';
   if (session.value && !session.value.finished) return 'brewing';
+  if (isHeating(snap)) return 'heating';
   switch (snap.state.state) {
     case 'sleeping':
       return 'asleep';
@@ -242,8 +244,37 @@ export function lastBrewFromShot(shot: ShotRecord): LastBrew {
   };
 }
 
+const WARM_HISTORY_MS = 15_000;
+let warmPoints: TempPoint[] = [];
+export const readyAt = signal<number | null>(null);
+const clockNow = signal(Date.now());
+setInterval(() => {
+  if (readyAt.value != null) clockNow.value = Date.now();
+}, 1000);
+
+export const readyInS = computed(() => {
+  const endsAt = readyAt.value;
+  return endsAt == null ? null : Math.max(0, Math.ceil((endsAt - clockNow.value) / 1000));
+});
+
+function trackWarmup(snap: MachineSnapshot): void {
+  if (!isHeating(snap)) {
+    warmPoints = [];
+    if (readyAt.value != null) readyAt.value = null;
+    return;
+  }
+  const now = Date.now();
+  warmPoints = [...warmPoints.filter((p) => p.t >= now - WARM_HISTORY_MS), { t: now, c: snap.groupTemperature }];
+  const next = nextCountdown(readyAt.value, warmupEstimateS(warmPoints, snap.targetGroupTemperature), now);
+  if (next !== readyAt.value) {
+    clockNow.value = now;
+    readyAt.value = next;
+  }
+}
+
 function onMachine(snap: MachineSnapshot): void {
   machine.value = snap;
+  trackWarmup(snap);
   const current = session.value;
   const substate = snap.state.substate;
   const pouring = snap.state.state === 'espresso' && (substate === 'preinfusion' || substate === 'pouring');

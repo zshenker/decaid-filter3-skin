@@ -23,3 +23,7 @@ export function ratio(yieldG: number | null | undefined, doseG: number | null | 
   if (!yieldG || !doseG) return '–';
   return `1:${(yieldG / doseG).toFixed(1)}`;
 }
+
+export function readyText(seconds: number): string {
+  return seconds <= 5 ? 'almost ready' : `ready in ~${clock(seconds)}`;
+}

@@ -272,7 +272,12 @@ on the brews before it:
 
 Past brews were given their Beanconqueror coffee, grind, dose, cup weight,
 TDS and EY with `analysis/import_beanconqueror.py`, so the model starts with
-history. Each imported brew carries `annotations.extras.beanconqueror` with
+history. `analysis/sync_beanconqueror.py` repeats this for new brews from any
+later export, including Beanconqueror's automatic backup zip. It only fills
+empty fields on brews recorded through the skin, and writes the open bags to
+the skin store key `coffees`. The coffee picker lists the current coffee,
+the five most recent coffees from brew history, the open bags, and then the
+older history, up to 12 names, compared without regard to case or spacing. Each imported brew carries `annotations.extras.beanconqueror` with
 the source brew id. The script backs up each record before writing and can
 restore it with `--restore`.
 

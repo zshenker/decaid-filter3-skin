@@ -1,12 +1,17 @@
 """Copy matched Beanconqueror readings into Decaid shot records.
 
 Usage:
-  python3 -I analysis/import_beanconqueror.py HOST:PORT DATA_DIR [--apply] [--only ID] [--limit N]
+  python3 -I analysis/import_beanconqueror.py HOST:PORT DATA_DIR [--apply | --check] [--only ID] [--limit N]
   python3 -I analysis/import_beanconqueror.py HOST:PORT DATA_DIR --restore [--apply]
 
 Reads DATA_DIR/matched.csv (from match.py). Without --apply it prints what it
 would write. Before each write it appends the shot's current values to
-DATA_DIR/bc_import_backup.jsonl; --restore writes those values back.
+DATA_DIR/bc_import_backup.jsonl; --restore writes those values back. --check
+is a dry run that reads each shot first, so it reports what --apply would do.
+
+Brews that already carry an import are skipped. Brews recorded through the
+skin (they have annotations.extras.filter3) only get the fields that are still
+empty, so values entered in the skin are never replaced.
 """
 
 import csv
@@ -18,6 +23,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 DELAY_S = 0.25
+PAGE = 100
 CONTEXT_KEYS = ("coffeeName", "coffeeRoaster", "grinderModel", "grinderSetting", "targetDoseWeight")
 ANNOTATION_KEYS = ("actualDoseWeight", "actualYield", "drinkTds", "drinkEy")
 VALID_TDS = (0.5, 3.0)
@@ -108,7 +114,39 @@ def snapshot(shot):
         "annotations": {k: annotations.get(k) for k in ANNOTATION_KEYS},
         "beanconqueror": extras.get("beanconqueror"),
         "context": {k: context.get(k) for k in CONTEXT_KEYS},
+        "recorded_by_skin": bool(extras.get("filter3")),
     }
+
+
+def is_empty(value):
+    return value is None or value == "" or value == 0
+
+
+def fill_missing(body, current):
+    """Keep only the fields the shot does not have yet."""
+    annotations = {
+        k: v for k, v in body["annotations"].items() if k == "extras" or is_empty(current["annotations"].get(k))
+    }
+    context = {k: v for k, v in body["workflow"]["context"].items() if is_empty(current["context"].get(k))}
+    return {"annotations": annotations, "workflow": {"context": context}}
+
+
+def plan_write(body, current):
+    """Return the body to send for this shot, or None to leave it alone."""
+    if current["beanconqueror"]:
+        return None
+    return fill_missing(body, current) if current["recorded_by_skin"] else body
+
+
+def list_snapshots(host):
+    snapshots, offset = {}, 0
+    while True:
+        page = request(host, "GET", f"/api/v1/shots?profileTitle=Filter3&limit={PAGE}&offset={offset}")
+        for shot in page["items"]:
+            snapshots[shot["id"]] = snapshot(shot)
+        offset += PAGE
+        if offset >= page["total"]:
+            return snapshots
 
 
 def load_backups(path):
@@ -121,27 +159,35 @@ def load_backups(path):
     return backups
 
 
-def run_import(host, data_dir, apply, only, limit):
+def run_import(host, data_dir, apply, only, limit, check_existing=False):
     backup_path = data_dir / "bc_import_backup.jsonl"
     backups = load_backups(backup_path)
     imported_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
     rows = [r for r in clean_matches(data_dir) if not only or r["id"] == only]
     if limit:
         rows = rows[:limit]
-    counts = {"written": 0, "skipped": 0, "with_tds": 0}
+    counts = {"written": 0, "skipped": 0, "with_tds": 0, "missing": 0}
+    snapshots = list_snapshots(host) if apply or check_existing else {}
     for i, row in enumerate(rows, 1):
         body = payload(row, imported_at)
         has_tds = "drinkTds" in body["annotations"]
-        if not apply:
+        if not apply and not check_existing:
             if i <= 3:
                 print(json.dumps({"id": row["id"], **body}, indent=1))
             counts["written"] += 1
             counts["with_tds"] += has_tds
             continue
-        shot = request(host, "GET", f"/api/v1/shots/{row['id']}")
-        current = snapshot(shot)
-        if (current["beanconqueror"] or {}).get("brewId") == row["bc_bc_uuid"]:
+        current = snapshots.get(row["id"])
+        if current is None:
+            counts["missing"] += 1
+            continue
+        body = plan_write(body, current)
+        if body is None:
             counts["skipped"] += 1
+            continue
+        if not apply:
+            counts["written"] += 1
+            counts["with_tds"] += "drinkTds" in body["annotations"]
             continue
         if row["id"] not in backups:
             with backup_path.open("a") as f:
@@ -149,7 +195,7 @@ def run_import(host, data_dir, apply, only, limit):
             backups[row["id"]] = current
         request(host, "PUT", f"/api/v1/shots/{row['id']}", body)
         counts["written"] += 1
-        counts["with_tds"] += has_tds
+        counts["with_tds"] += "drinkTds" in body["annotations"]
         if i % 50 == 0:
             print(f"{i}/{len(rows)}", flush=True)
         time.sleep(DELAY_S)
@@ -184,7 +230,7 @@ def main(argv):
     if "--restore" in flags:
         run_restore(host, data_dir, apply)
     else:
-        run_import(host, data_dir, apply, only, limit)
+        run_import(host, data_dir, apply, only, limit, check_existing="--check" in flags)
     return 0
 
 

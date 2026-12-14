@@ -58,8 +58,24 @@ curl -s "localhost:8080/api/v1/devices/scan?connect=true"
 ```
 
 `analysis/` holds the scripts that matched past brews to a Beanconqueror export, fitted the grind model, and
-copied the matched readings into Decaid (`import_beanconqueror.py`, dry run unless `--apply`). They read data
-from `analysis/data/`, which is not committed.
+copy matched readings into Decaid. They keep data in `analysis/data/`, which is not committed.
+
+## Sync with Beanconqueror
+
+Beanconqueror has no API, but it writes a full backup whenever its data changes (one zip per day, kept for
+seven days, in `Download/Beanconqueror_export/` on the phone). Copy that zip, or a manual export, to this
+computer and run:
+
+```bash
+python3 -I analysis/sync_beanconqueror.py <decaid-host>:8080 <export folder or zip>           # dry run
+python3 -I analysis/sync_beanconqueror.py <decaid-host>:8080 <export folder or zip> --apply
+```
+
+It downloads new Filter3 brews from Decaid (read-only), matches them to the export, and fills in coffee, grind,
+dose, cup weight, TDS and EY. Brews already imported are skipped, and brews recorded through the skin only get
+fields that are still empty. It also writes the open bags (not finished, not frozen) to the skin's coffee list.
+Each brew is backed up before it is changed; `import_beanconqueror.py <host> analysis/data --restore --apply`
+undoes the imports.
 
 `scripts/smoke.mjs` drives the built skin in headless Chrome and saves screenshots (`static`, `brew`, `rinse`,
 or `r2`, which fakes a connected refractometer). In the Decaid repository, run it through `scripts/headless-chrome.sh run -- node …`.

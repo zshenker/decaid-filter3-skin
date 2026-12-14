@@ -22,3 +22,13 @@ export function distinctCoffees(names: (string | null | undefined)[], max: numbe
   }
   return result;
 }
+
+const RECENT_FIRST = 5;
+const MAX_OPTIONS = 12;
+
+export function coffeeOptions(current: string, history: string[], openBags: string[], typed: string[]): string[] {
+  return distinctCoffees(
+    [current, ...history.slice(0, RECENT_FIRST), ...openBags, ...typed, ...history.slice(RECENT_FIRST)],
+    MAX_OPTIONS,
+  );
+}

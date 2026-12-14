@@ -1,16 +1,17 @@
 import { useState } from 'preact/hooks';
-import { distinctCoffees } from '../../domain/coffee';
-import { memory, recentCoffeeNames } from '../../state/store';
+import { coffeeOptions } from '../../domain/coffee';
+import { memory, openBags, recentCoffeeNames } from '../../state/store';
 
-const MAX_OPTIONS = 8;
 const NEW_COFFEE = '__new__';
 
 export function CoffeePicker(props: { value: string; onChange(name: string): void }) {
   const [adding, setAdding] = useState(false);
   const [draft, setDraft] = useState('');
-  const options = distinctCoffees(
-    [props.value, ...recentCoffeeNames.value, ...(memory.value.recentCoffees ?? [])],
-    MAX_OPTIONS,
+  const options = coffeeOptions(
+    props.value,
+    recentCoffeeNames.value,
+    openBags.value.map((bag) => bag.name),
+    memory.value.recentCoffees ?? [],
   );
 
   if (adding || options.length === 0) {

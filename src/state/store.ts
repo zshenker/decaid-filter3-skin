@@ -35,6 +35,13 @@ export const prefs = signal<Prefs>(mergePrefs(null));
 export const memory = signal<BrewMemory>({});
 export const lastError = signal<string | null>(null);
 export const recentCoffeeNames = signal<string[]>([]);
+export const openBags = signal<OpenBag[]>([]);
+
+export interface OpenBag {
+  name: string;
+  roaster: string | null;
+  roastDate: string | null;
+}
 
 export interface BrewSession {
   shotId: string | null;
@@ -174,12 +181,14 @@ async function refresh(): Promise<void> {
     await recoverRinse();
     if (!lastBrew.value) await loadLastBrew();
     await loadRecentCoffees();
+    const bags = await api.storeGet<{ coffees?: OpenBag[] }>('coffees').catch(() => null);
+    openBags.value = bags?.coffees ?? [];
   } catch (error) {
     report(error);
   }
 }
 
-const RECENT_COFFEES = 8;
+const RECENT_COFFEES = 12;
 const RECENT_COFFEE_SHOTS = 60;
 
 export async function loadRecentCoffees(): Promise<void> {

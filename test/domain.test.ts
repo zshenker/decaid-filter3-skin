@@ -25,7 +25,7 @@ import {
 } from '../src/domain/metrics';
 import { adviceLabel, foldBean, grindAdvice, modelAdvice, signalAdvice } from '../src/domain/advice';
 import { tdsFromFrame } from '../src/state/tds';
-import { cleanCoffeeName, distinctCoffees, sameCoffee } from '../src/domain/coffee';
+import { cleanCoffeeName, coffeeOptions, distinctCoffees, sameCoffee } from '../src/domain/coffee';
 import { DEFAULT_RINSE, isRinseWorkflow, restorePatch, rinseProfile, rinseWorkflowPatch } from '../src/domain/rinse';
 
 const workflow = workflowFixture as unknown as Workflow;
@@ -288,6 +288,22 @@ describe('coffee names', () => {
     expect(sameCoffee('el paraiso (sake lot)', 'El Paraiso  (Sake Lot)')).toBe(true);
     expect(sameCoffee('El Paraiso', 'El Paraiso (Sake Lot)')).toBe(false);
     expect(sameCoffee('', '')).toBe(true);
+  });
+
+  it('offers the current coffee, recent ones, then open bags', () => {
+    const history = ['H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'H7'];
+    expect(coffeeOptions('Now', history, ['h1', 'Bag'], ['Typed'])).toEqual([
+      'Now',
+      'H1',
+      'H2',
+      'H3',
+      'H4',
+      'H5',
+      'Bag',
+      'Typed',
+      'H6',
+      'H7',
+    ]);
   });
 
   it('lists recent coffees once each, newest first', () => {

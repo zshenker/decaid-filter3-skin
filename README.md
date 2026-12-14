@@ -88,7 +88,17 @@ rest. No other computer is involved.
 
 Only the copy of the skin running on the tablet processes the inbox, and never during a brew or rinse.
 
-**On the iPhone (once).** In Shortcuts, create a shortcut named "Send Beanconqueror to Decaid":
+**On the iPhone (once).** Build the shortcut on a Mac and AirDrop it to the iPhone:
+
+```bash
+python3 -I scripts/beanconqueror-shortcut.py <tablet>:8080 /tmp/unsigned.shortcut
+shortcuts sign --mode anyone --input /tmp/unsigned.shortcut --output "Send Beanconqueror to Decaid.shortcut"
+```
+
+On import the iPhone asks for the home Wi-Fi name and the folder: Files › On My iPhone › Beanconqueror ›
+Download › Beanconqueror_export, which holds one `Beanconqueror_automatic_export_…` zip per day (confirmed on an
+iPhone on 2026-12-14). Signing goes through Apple's service. Or create the same shortcut by hand, named "Send
+Beanconqueror to Decaid":
 
 1. **Get Network Details** (Wi-Fi, Network Name), then **If** it is your home network (the rest goes inside the If).
 2. **Get Contents of Folder**: Files › On My iPhone › Beanconqueror › Download › Beanconqueror_export.

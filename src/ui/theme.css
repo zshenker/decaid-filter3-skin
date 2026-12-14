@@ -1276,3 +1276,10 @@ h2.day-header {
 .rinse-progress > .rinse-row {
   flex: 1;
 }
+
+.last-brew .label {
+  margin-bottom: 2px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-2);
+}

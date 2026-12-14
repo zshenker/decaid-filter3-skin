@@ -156,12 +156,13 @@ right. One column on a phone.
   Start is not offered. See *Water check*.
 - "− Rinse 50 g +", shown only when the machine is ready and Filter3 is loaded.
   The arrows change the rinse amount in 10 g steps (20–200 g) and save it.
+- Under the card, the last brew: "Last brew · 3:39 PM", "18.0 g · grind 6.5 ·
+  295 g in 3:59", "★★★★ · TDS 1.42", and "Next: grind finer" or "Next: grind
+  coarser" when the last review suggests a change. Tapping it opens that brew
+  in History. It sits on the left so the chart can use the full height.
 
 **Chart** (right): the last brew in full, with the same panels as during a
-brew. Below it, one tappable caption: "Last: 3:39 PM · 18.0 g · grind 6.5 ·
-295 g in 3:59 · ★★★★ · TDS 1.42", which opens that brew in History. Under it,
-"Next: grind finer" or "Next: grind coarser" when the last review suggests a
-change.
+brew, down to the bottom of the screen.
 
 **Brewing** gives the chart the whole width. A compact bar above it holds:
 

@@ -50,7 +50,7 @@ const HIGH_PRESSURE_BAR = 2.5;
 const PROJECTION_FROM = 0.6;
 
 const LIVE_RESERVE_PX = 32;
-const READY_RESERVE_PX = 110;
+const READY_RESERVE_PX = 40;
 
 export function BrewScreen() {
   const stage = rinseStage.value;
@@ -80,6 +80,7 @@ export function BrewScreen() {
         <div class="brew-grid">
           <div class="stack">
             <ReadyCard />
+            <LastBrewCaption />
           </div>
           <div class="stack">
             <div class="card chart-card">
@@ -91,7 +92,6 @@ export function BrewScreen() {
                 reserveBelow={READY_RESERVE_PX}
               />
             </div>
-            <LastBrewCaption />
           </div>
         </div>
       )}
@@ -456,20 +456,21 @@ function LastBrewCaption() {
   const m = last.metrics;
   const stars = a.enjoyment ? Math.round(a.enjoyment / 2) : 0;
   const cup = a.actualYield ?? m.finalWeightG;
-  const parts = [
-    new Date(last.timestamp).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }),
+  const time = new Date(last.timestamp).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+  const recipe = [
     ctx.targetDoseWeight ? `${ctx.targetDoseWeight.toFixed(1)} g` : null,
     ctx.grinderSetting ? `grind ${ctx.grinderSetting}` : null,
     cup != null ? `${cup.toFixed(0)} g in ${clock(m.brewTimeS)}` : clock(m.brewTimeS),
-    stars > 0 ? '★'.repeat(stars) : null,
-    a.drinkTds ? `TDS ${a.drinkTds.toFixed(2)}` : null,
   ].filter(Boolean);
+  const rating = [stars > 0 ? '★'.repeat(stars) : null, a.drinkTds ? `TDS ${a.drinkTds.toFixed(2)}` : null].filter(Boolean);
   const advice = nextAdvice.value;
   const showAdvice = advice != null && advice.direction !== 'keep';
 
   return (
     <button class="last-brew link-row" onClick={() => showShot(last.shotId)}>
-      <span class="num">Last: {parts.join(' · ')}</span>
+      <div class="label">Last brew · {time}</div>
+      <div class="num">{recipe.join(' · ')}</div>
+      {rating.length ? <div class="num">{rating.join(' · ')}</div> : null}
       {showAdvice ? <div class="advice">{adviceLabel(advice!)}</div> : null}
     </button>
   );

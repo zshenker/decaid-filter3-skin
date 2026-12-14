@@ -8,6 +8,7 @@ mkdirSync(out, { recursive: true });
 
 const viewports = [
   { name: 'teclast', width: 1280, height: 800 },
+  { name: 'teclast-bars', width: 1280, height: 720 },
   { name: 'ipad-mini', width: 1133, height: 744 },
   { name: 'phone', width: 390, height: 844 },
   { name: 'laptop', width: 1440, height: 900 },

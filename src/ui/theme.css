@@ -950,6 +950,16 @@ textarea.field {
   margin-top: auto;
 }
 
+.rinse-row {
+  display: flex;
+  gap: 8px;
+}
+
+.rinse-row > .btn:not(.grow) {
+  min-width: 64px;
+  font-size: 22px;
+}
+
 .rinse-card {
   width: 100%;
   max-width: 520px;

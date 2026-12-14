@@ -19,7 +19,15 @@ import { cleanCoffeeName, distinctCoffees } from '../domain/coffee';
 import { pickGrind } from '../domain/machine';
 import { computeMetrics, samplesFrom, type BrewMetrics, type Sample } from '../domain/metrics';
 import { FILTER3_TITLE, isFilter3, num, phasesOf, programmedWaterMl, stopWeightOf, timeEndS } from '../domain/profile';
-import { isRinseWorkflow, restorePatch, rinseWorkflowPatch, type RinseStage } from '../domain/rinse';
+import {
+  isRinseWorkflow,
+  restorePatch,
+  RINSE_ARM_MS,
+  rinseRecovery,
+  rinseWorkflowPatch,
+  type RinseRecord,
+  type RinseStage,
+} from '../domain/rinse';
 import { mergePrefs, type BrewMemory, type Prefs } from './prefs';
 
 export const gatewayHost = signal(resolveGatewayHost());
@@ -149,6 +157,7 @@ export async function start(): Promise<void> {
       onMessage: (frame) => {
         if ((frame.event === 'workflow.snapshot' || frame.event === 'workflow.updated') && frame.data?.workflow) {
           workflow.value = frame.data.workflow;
+          followRinse(frame.data.workflow);
         }
       },
     }),
@@ -480,16 +489,40 @@ export async function loadFilter3(): Promise<void> {
 
 const RINSE_KEY = 'rinse-restore';
 
+let rinseExpiry: ReturnType<typeof setTimeout> | undefined;
+
+function armRinse(armedAt: number): void {
+  clearTimeout(rinseExpiry);
+  rinseStage.value = 'armed';
+  rinseExpiry = setTimeout(() => {
+    if (rinseStage.value === 'armed' && !session.value) void restoreAfterRinse();
+  }, Math.max(0, armedAt + RINSE_ARM_MS - Date.now()));
+}
+
+function followRinse(wf: Workflow): void {
+  const activeSession = session.value && !session.value.finished;
+  if (isRinseWorkflow(wf) && rinseStage.value === 'idle' && !activeSession) {
+    armRinse(Date.now());
+  } else if (!isRinseWorkflow(wf) && rinseStage.value === 'armed') {
+    clearTimeout(rinseExpiry);
+    rinseStage.value = 'idle';
+  }
+}
+
 export async function startRinse(): Promise<void> {
   const wf = workflow.value;
   if (!wf || rinseStage.value !== 'idle' || machineMode.value !== 'ready') return;
   const api = client.value;
   rinseStage.value = 'loading';
   try {
-    if (!isRinseWorkflow(wf)) await api.storeSet(RINSE_KEY, { profile: wf.profile, context: wf.context ?? {} });
+    const armedAt = Date.now();
+    if (!isRinseWorkflow(wf)) {
+      const record: RinseRecord = { profile: wf.profile, context: wf.context ?? {}, armedAt };
+      await api.storeSet(RINSE_KEY, record);
+    }
     workflow.value = await api.updateWorkflow(rinseWorkflowPatch(wf, prefs.value.rinse));
     if (!machineInfo.value?.GHC) await api.requestState('espresso');
-    rinseStage.value = 'armed';
+    armRinse(armedAt);
   } catch (error) {
     report(error);
     await restoreAfterRinse();
@@ -506,15 +539,18 @@ export async function cancelRinse(): Promise<void> {
 
 async function restoreAfterRinse(): Promise<void> {
   const api = client.value;
+  clearTimeout(rinseExpiry);
   rinseStage.value = 'restoring';
   try {
-    const saved = await api.storeGet<Workflow>(RINSE_KEY);
-    if (saved?.profile) {
+    const saved = await api.storeGet<RinseRecord>(RINSE_KEY);
+    const current = await api.workflow();
+    if (isRinseWorkflow(current)) {
+      if (!saved?.profile) throw new Error("Couldn't switch back to Filter3.");
       workflow.value = await api.updateWorkflow(restorePatch(saved));
-      await api.storeDelete(RINSE_KEY);
-    } else if (isRinseWorkflow(workflow.value)) {
-      throw new Error("Couldn't switch back to Filter3.");
+    } else {
+      workflow.value = current;
     }
+    if (saved) await api.storeDelete(RINSE_KEY);
     rinseStage.value = 'idle';
     if (session.value?.kind === 'rinse') session.value = null;
   } catch (error) {
@@ -524,10 +560,18 @@ async function restoreAfterRinse(): Promise<void> {
 }
 
 async function recoverRinse(): Promise<void> {
-  const brewing = machine.value?.state.state === 'espresso';
-  if (brewing || rinseStage.value !== 'idle') return;
-  const saved = await client.value.storeGet<Workflow>(RINSE_KEY).catch(() => null);
-  if (saved?.profile || isRinseWorkflow(workflow.value)) await restoreAfterRinse();
+  if (rinseStage.value !== 'idle') return;
+  const api = client.value;
+  const saved = await api.storeGet<RinseRecord>(RINSE_KEY).catch(() => null);
+  const action = rinseRecovery({
+    brewing: machine.value?.state.state === 'espresso',
+    workflowIsRinse: isRinseWorkflow(workflow.value),
+    armedAt: saved?.armedAt ?? null,
+    now: Date.now(),
+  });
+  if (action === 'adopt') armRinse(saved!.armedAt!);
+  else if (action === 'restore') await restoreAfterRinse();
+  else if (action === 'forget') await api.storeDelete(RINSE_KEY).catch(() => undefined);
 }
 
 export function report(error: unknown): void {

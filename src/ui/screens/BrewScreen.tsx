@@ -16,6 +16,7 @@ import {
   prefs,
   retry,
   reviewOpen,
+  savePrefs,
   rinseStage,
   scale,
   scaleConnected,
@@ -121,16 +122,47 @@ function Banners() {
   return null;
 }
 
+const RINSE_STEP_G = 10;
+const RINSE_MIN_G = 20;
+const RINSE_MAX_G = 200;
+
+function RinseButton() {
+  const p = prefs.value;
+  const amount = p.rinse.amountG;
+  const setAmount = (amountG: number) => void savePrefs({ ...p, rinse: { ...p.rinse, amountG } });
+  return (
+    <div class="rinse-row">
+      <button
+        class="btn large"
+        aria-label="Less rinse water"
+        disabled={amount <= RINSE_MIN_G}
+        onClick={() => setAmount(Math.max(RINSE_MIN_G, amount - RINSE_STEP_G))}
+      >
+        −
+      </button>
+      <button class="btn large grow" onClick={() => void startRinse()}>
+        <DropIcon /> Rinse <span class="num">{amount} g</span>
+      </button>
+      <button
+        class="btn large"
+        aria-label="More rinse water"
+        disabled={amount >= RINSE_MAX_G}
+        onClick={() => setAmount(Math.min(RINSE_MAX_G, amount + RINSE_STEP_G))}
+      >
+        +
+      </button>
+    </div>
+  );
+}
+
 function RinseCard() {
   const stage = rinseStage.value;
   const amount = prefs.value.rinse.amountG;
-  const weight = Math.max(0, scale.value?.weight ?? 0);
   const ghc = machineInfo.value?.GHC ?? true;
-  const showWeight = stage === 'armed' || stage === 'running';
   const status: Record<string, string> = {
     loading: 'Preparing rinse…',
-    armed: ghc ? 'Cup on scale, then press COFFEE.' : 'Starting…',
-    running: '',
+    armed: ghc ? 'Press COFFEE to rinse.' : 'Starting…',
+    running: 'Rinsing…',
     restoring: 'Back to Filter3…',
     error: "Couldn't switch back to Filter3.",
   };
@@ -139,19 +171,8 @@ function RinseCard() {
     <div class="card stack rinse-card" aria-live="polite">
       <div class="row phase-now">
         <DropIcon />
-        Rinse
+        Rinse <span class="num">{amount} g</span>
       </div>
-      {showWeight ? (
-        <>
-          <div class="hero">
-            <span class="value num">{weight.toFixed(0)}</span>
-            <span class="unit num">/ {amount} g</span>
-          </div>
-          <div class="progress" aria-hidden="true">
-            <div style={{ width: `${Math.min(100, (weight / amount) * 100)}%` }} />
-          </div>
-        </>
-      ) : null}
       {status[stage] ? <div class={stage === 'error' ? 'bad-text' : 'muted'}>{status[stage]}</div> : null}
       {stage === 'armed' ? (
         <button class="btn large block" onClick={() => void cancelRinse()}>
@@ -277,11 +298,7 @@ function ReadyCard() {
       </div>
       <BrewInputs />
       {filter3 ? <StartPrompt /> : null}
-      {filter3 && mode === 'ready' ? (
-        <button class="btn large block" onClick={() => void startRinse()}>
-          <DropIcon /> Rinse {prefs.value.rinse.amountG} g
-        </button>
-      ) : null}
+      {filter3 && mode === 'ready' ? <RinseButton /> : null}
     </div>
   );
 }

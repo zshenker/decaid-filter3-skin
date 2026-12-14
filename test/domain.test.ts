@@ -372,3 +372,37 @@ describe('tankLabel', () => {
     expect(tankLabel(waterStatus(60, 15, DEFAULT_FULL_MM, 330))).toMatch(/^Tank \d+%$/);
   });
 });
+
+import { RINSE_ARM_MS, rinseRecovery } from '../src/domain/rinse';
+
+describe('rinseRecovery', () => {
+  const now = 1_000_000_000;
+
+  it('leaves a running shot alone', () => {
+    expect(rinseRecovery({ brewing: true, workflowIsRinse: true, armedAt: now, now })).toBe('none');
+  });
+
+  it('adopts a rinse another screen armed moments ago', () => {
+    expect(rinseRecovery({ brewing: false, workflowIsRinse: true, armedAt: now - 6_000, now })).toBe('adopt');
+  });
+
+  it('restores Filter3 when the armed rinse has gone stale or has no record', () => {
+    expect(rinseRecovery({ brewing: false, workflowIsRinse: true, armedAt: now - RINSE_ARM_MS - 1, now })).toBe('restore');
+    expect(rinseRecovery({ brewing: false, workflowIsRinse: true, armedAt: null, now })).toBe('restore');
+  });
+
+  it('forgets a stale record without touching a workflow that is not the rinse', () => {
+    expect(rinseRecovery({ brewing: false, workflowIsRinse: false, armedAt: now - RINSE_ARM_MS - 1, now })).toBe('forget');
+    expect(rinseRecovery({ brewing: false, workflowIsRinse: false, armedAt: null, now })).toBe('none');
+  });
+
+  it('leaves a fresh record alone while another screen is still loading the rinse', () => {
+    expect(rinseRecovery({ brewing: false, workflowIsRinse: false, armedAt: now - 100, now })).toBe('none');
+  });
+});
+
+describe('rinseProfile', () => {
+  it('is a cleaning profile so Decaid does not save or upload it', () => {
+    expect(rinseProfile(DEFAULT_RINSE).beverage_type).toBe('cleaning');
+  });
+});

@@ -53,7 +53,7 @@ export function rinseWorkflowPatch(current: Workflow, settings: RinseSettings): 
   };
 }
 
-export function restorePatch(saved: Workflow): Pick<Workflow, 'profile' | 'context'> {
+export function restorePatch(saved: Pick<Workflow, 'profile' | 'context'>): Pick<Workflow, 'profile' | 'context'> {
   return {
     profile: saved.profile,
     context: {
@@ -69,3 +69,26 @@ export function isRinseWorkflow(workflow: Workflow | null | undefined): boolean 
 }
 
 export type RinseStage = 'idle' | 'loading' | 'armed' | 'running' | 'restoring' | 'error';
+
+export const RINSE_ARM_MS = 5 * 60_000;
+
+export interface RinseRecord {
+  profile: Profile;
+  context: Workflow['context'];
+  armedAt?: number;
+}
+
+export type RinseRecovery = 'none' | 'adopt' | 'restore' | 'forget';
+
+export function rinseRecovery(input: {
+  brewing: boolean;
+  workflowIsRinse: boolean;
+  armedAt: number | null;
+  now: number;
+}): RinseRecovery {
+  if (input.brewing) return 'none';
+  const fresh = input.armedAt != null && input.now - input.armedAt < RINSE_ARM_MS;
+  if (input.workflowIsRinse) return fresh ? 'adopt' : 'restore';
+  if (input.armedAt == null || fresh) return 'none';
+  return 'forget';
+}

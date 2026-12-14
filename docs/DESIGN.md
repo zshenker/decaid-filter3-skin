@@ -121,7 +121,8 @@ right. One column on a phone.
   `doc/device-notes/de1.md`), or a Start button otherwise. When the machine is
   not ready, this line becomes "Asleep" with Wake, "Heating 78° / 94°", "Busy"
   or "Refill the water tank."
-- "Rinse 50 g", shown only when the machine is ready and Filter3 is loaded.
+- "− Rinse 50 g +", shown only when the machine is ready and Filter3 is loaded.
+  The arrows change the rinse amount in 10 g steps (20–200 g) and save it.
 
 **Chart** (right): the last brew as a grey ghost line, phase bands labelled
 along the top, the stop-weight line and the time-end line. Below it, one
@@ -147,10 +148,11 @@ finer" or "Next: grind coarser" when the last review suggests a change.
 The chart keeps the last brew's ghost under the live trace and tints the
 current phase band. On a desktop, hovering shows "2:41 · 186 g · 1.4 g/s".
 
-**Rinse** replaces both columns with one card: "12 / 50 g", a progress bar
-and Stop (or Cancel before it starts, with "Cup on scale, then press
-COFFEE."). Then "Back to Filter3…". If restoring fails: "Couldn't switch back
-to Filter3." with Load Filter3.
+**Rinse** replaces both columns with one card: "Rinse 50 g", "Rinsing…" and
+Stop (or Cancel before it starts, with "Press COFFEE to rinse."). Then "Back to
+Filter3…" and straight back to the home screen: no review, and the rinse never
+becomes the last brew. If restoring fails: "Couldn't switch back to Filter3."
+with Load Filter3.
 
 **Banners**, one at a time: "Can't reach Decaid." with Retry (plus "Check the
 address in Settings." in a browser); "X is loaded." with Load Filter3;
@@ -299,9 +301,9 @@ the repository (`analysis/data/` is ignored).
 One button runs a fixed-output rinse through the basket, then returns to
 Filter3.
 
-1. Save the current workflow to the Decaid key-value store
-   (`filter3-skin/rinse-restore`) before changing anything, so a reload or crash
-   can still restore it.
+1. Save the current workflow and the time it was armed to the Decaid key-value
+   store (`filter3-skin/rinse-restore`) before changing anything, so a reload or
+   crash can still restore it.
 2. Load a one-step rinse profile (`beverage_type: cleaning`, flow 4 ml/s,
    92 °C, a 60 ml volume limit and a 30 s backstop) with
    `context.targetYield = 50` and `context.targetWaterVolume = 50`. Decaid stops
@@ -312,7 +314,17 @@ Filter3.
 4. When the shot-state feed reports `finished`, or the machine returns to idle,
    restore the saved workflow and clear the marker. Cancel restores it
    straight away.
-5. At start-up, if the marker exists and the machine is not brewing, restore it.
+5. Several screens can have the skin open at once (the tablet, a phone, a
+   laptop). Every screen follows workflow changes from `ws/v1/app/events`, so
+   when one arms a rinse the others show it as armed too.
+6. An armed rinse that nobody starts within 5 minutes is restored to Filter3.
+7. At start-up, a screen decides from the marker and the loaded workflow
+   (`rinseRecovery`): a rinse armed less than 5 minutes ago is adopted, an older
+   one is restored, and a stale marker with Filter3 already loaded is deleted
+   without touching the workflow. Restoring only rewrites the workflow while the
+   rinse profile is still loaded. An earlier version restored any marker at
+   start-up, so opening the skin on a second screen undid a rinse armed on the
+   tablet, and COFFEE then ran Filter3.
 
 ## Data sources
 

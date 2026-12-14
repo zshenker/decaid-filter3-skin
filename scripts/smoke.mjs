@@ -129,7 +129,37 @@ try {
     await shot('r2-filled');
   }
 
+  if (mode === 'rinse-adopt') {
+    const api = new URL(url).searchParams.get('gateway') ?? 'localhost:8080';
+    const call = (method, path, body) =>
+      fetch(`http://${api}${path}`, {
+        method,
+        headers: { 'Content-Type': 'application/json' },
+        body: body ? JSON.stringify(body) : undefined,
+      }).then((r) => r.json());
+    const before = await call('GET', '/api/v1/workflow');
+    await call('POST', '/api/v1/store/filter3-skin/rinse-restore', {
+      profile: before.profile,
+      context: before.context,
+      armedAt: Date.now(),
+    });
+    await call('PUT', '/api/v1/workflow', {
+      profile: { ...before.profile, title: 'Filter3 rinse', beverage_type: 'cleaning' },
+    });
+    await page.reload();
+    await page.waitForTimeout(3000);
+    const during = await call('GET', '/api/v1/workflow');
+    console.log('after a new screen opened:', during.profile.title, '| rinse card shown:', await page.locator('.rinse-card').isVisible());
+    await shot('rinse-adopted');
+    await page.getByRole('button', { name: 'Cancel' }).click();
+    await page.waitForTimeout(2000);
+    const after = await call('GET', '/api/v1/workflow');
+    console.log('after Cancel:', after.profile.title);
+  }
+
   if (mode === 'rinse') {
+    await page.getByRole('button', { name: 'More rinse water' }).click();
+    await page.waitForTimeout(500);
     await page.getByRole('button', { name: /Rinse \d+ g/ }).click();
     await page.waitForTimeout(3000);
     await shot('rinse-running');

@@ -7,7 +7,8 @@ import { DEFAULT_FULL_MM, levelToMl } from '../../domain/water';
 import { gatewayHost, prefs, savePrefs, start, stopWeight, updateWorkflow, waterLevels, workflow } from '../../state/store';
 import type { Prefs } from '../../state/prefs';
 import { Segmented, Stepper } from '../components/controls';
-import { clock } from '../format';
+import { bcSync } from '../../state/bcsync';
+import { bcSyncLine, clock } from '../format';
 
 export function SettingsScreen() {
   const p = prefs.value;
@@ -112,6 +113,8 @@ export function SettingsScreen() {
         </div>
         <p class="list-footer">Rinsing at Filter3's starting temperature means the machine doesn't have to cool down or heat up between the rinse and the brew.</p>
       </section>
+
+      <BeanconquerorSection />
 
       <section class="list-group">
         <h2 class="section-title">Water tank</h2>
@@ -299,6 +302,27 @@ function GatewaySettings() {
           </span>
         </div>
       </div>
+    </section>
+  );
+}
+
+function BeanconquerorSection() {
+  const line = bcSyncLine(bcSync.value);
+  return (
+    <section class="list-group">
+      <h2 class="section-title">Beanconqueror</h2>
+      <div class="list">
+        <div class="list-row">
+          <span>
+            <span class="label">{line.title}</span>
+            <div class={line.bad ? 'hint bad-text' : 'hint'}>{line.detail}</div>
+          </span>
+        </div>
+      </div>
+      <p class="list-footer">
+        The iPhone Shortcut sends Beanconqueror's backup here when you close the app. Brews from the last 30 days get
+        their coffee, grind, dose, cup weight and TDS; values entered here are never replaced.
+      </p>
     </section>
   );
 }

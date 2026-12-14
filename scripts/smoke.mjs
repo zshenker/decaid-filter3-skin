@@ -1,5 +1,6 @@
 import { chromium } from 'playwright-core';
 import { mkdirSync } from 'node:fs';
+import { strToU8, zipSync } from 'fflate';
 
 const url = process.argv[2] ?? 'http://localhost:4173/?gateway=localhost:8080';
 const out = process.argv[3] ?? 'smoke-output';
@@ -21,7 +22,7 @@ const context = await chromium.launchPersistentContext(process.env.CHROME_PROFIL
   viewport: viewports[0],
   deviceScaleFactor: 1,
   userAgent:
-    mode === 'saver'
+    mode === 'saver' || mode === 'bc-sync'
       ? 'Mozilla/5.0 (Linux; Android 12; T50 Build/SP1A; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/120.0 Mobile Safari/537.36'
       : undefined,
 });
@@ -271,6 +272,75 @@ try {
     await page.waitForTimeout(2000);
     const after = await call('GET', '/api/v1/workflow');
     console.log('after Cancel:', after.profile.title);
+  }
+
+  if (mode === 'bc-sync') {
+    const api = new URL(url).searchParams.get('gateway') ?? 'localhost:8080';
+    const call = (method, path, body) =>
+      fetch(`http://${api}${path}`, {
+        method,
+        headers: { 'Content-Type': 'application/json' },
+        body: body ? JSON.stringify(body) : undefined,
+      }).then(async (r) => (r.status === 404 ? null : r.json()));
+    await call('PUT', '/api/v1/machine/state/idle');
+    const page1 = await call('GET', '/api/v1/shots?profileTitle=Filter3&limit=20');
+    const target = page1.items.find((s) => !s.annotations?.extras?.beanconqueror && s.annotations?.extras?.filter3?.finalWeightG);
+    if (!target) throw new Error('No simulated Filter3 brew without an import: run the brew smoke first.');
+    const ts = Date.parse(target.timestamp) / 1000;
+    const finalWeight = target.annotations.extras.filter3.finalWeightG;
+    const doc = {
+      PREPARATION: [{ config: { uuid: 'p' }, name: 'Filter3' }],
+      MILL: [{ config: { uuid: 'm' }, name: 'Weber EG-1 ULF' }],
+      BEANS: [{ config: { uuid: 'b', unix_timestamp: ts - 86400 }, name: 'Smoke BC bean', roaster: 'Smoke roaster' }],
+      BREWS: [
+        {
+          config: { uuid: `smoke-brew-${Date.now()}`, unix_timestamp: ts + 300 },
+          method_of_preparation: 'p',
+          bean: 'b',
+          mill: 'm',
+          grind_size: '1.8',
+          grind_weight: 18,
+          brew_beverage_quantity: Math.round(finalWeight + 12),
+          tds: 1.39,
+        },
+      ],
+    };
+    const zipBase64 = Buffer.from(zipSync({ 'Beanconqueror.json': strToU8(JSON.stringify(doc)) })).toString('base64');
+    const before = target.annotations;
+    console.log('target', target.id, target.timestamp, 'tds before', before.drinkTds ?? null, 'yield before', before.actualYield ?? null);
+    let sentAfter = '';
+    const waitForStatus = async (since) => {
+      const started = Date.now();
+      while (Date.now() - started < 90000) {
+        const status = await call('GET', '/api/v1/store/filter3-skin/bc-sync');
+        if (status && status.checkedAt > since) return status;
+        await page.waitForTimeout(1000);
+      }
+      throw new Error('The skin did not process the inbox within 90 s');
+    };
+    const send = () => ((sentAfter = new Date().toISOString()), call('POST', '/api/v1/store/filter3-skin/bc-inbox', { name: 'Beanconqueror_automatic_export_smoke.zip', sentAt: new Date().toISOString(), zipBase64 }));
+    await send();
+    await page.reload();
+    await waitForStatus(sentAfter);
+    const status1 = await call('GET', '/api/v1/store/filter3-skin/bc-sync');
+    const after = await call('GET', `/api/v1/shots/${encodeURIComponent(target.id)}`);
+    const coffees = await call('GET', '/api/v1/store/filter3-skin/coffees');
+    console.log('status', JSON.stringify(status1));
+    console.log('shot after', JSON.stringify({ ...after.annotations, extras: { beanconqueror: after.annotations.extras.beanconqueror, filter3: !!after.annotations.extras.filter3 } }), JSON.stringify(after.workflow.context));
+    console.log('coffees', JSON.stringify(coffees.coffees));
+    await page.getByRole('button', { name: 'Settings' }).click();
+    await page.getByText('Beanconqueror', { exact: true }).scrollIntoViewIfNeeded();
+    await page.waitForTimeout(500);
+    await shot('bc-synced');
+    await send();
+    await page.reload();
+    await waitForStatus(sentAfter);
+    const status2 = await call('GET', '/api/v1/store/filter3-skin/bc-sync');
+    console.log('resent same backup:', JSON.stringify({ syncedAt: status2.syncedAt, checkedAt: status2.checkedAt, filled: status2.filled }));
+    await page.getByRole('button', { name: 'Settings' }).click();
+    await page.getByText('Beanconqueror', { exact: true }).scrollIntoViewIfNeeded();
+    await page.waitForTimeout(500);
+    await shot('bc-unchanged');
   }
 
   if (mode === 'rinse') {

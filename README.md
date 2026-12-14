@@ -70,20 +70,49 @@ copy matched readings into Decaid. They keep data in `analysis/data/`, which is 
 
 ## Sync with Beanconqueror
 
-Beanconqueror has no API, but it writes a full backup whenever its data changes (one zip per day, kept for
-seven days, in `Download/Beanconqueror_export/` on the phone). Copy that zip, or a manual export, to this
-computer and run:
+Beanconqueror has no API, but it rewrites a full backup zip whenever its data changes. An iPhone Shortcut sends
+that backup straight to Decaid on the tablet each time Beanconqueror is closed, and the skin on the tablet does the
+rest. No other computer is involved.
+
+**On the tablet (the skin, automatically).** About once a minute the skin checks Decaid's store key
+`filter3-skin/bc-inbox`. When a backup is there, it:
+
+- skips it if it is identical to the last one it processed (Settings shows when it last checked);
+- matches Filter3 brews from the last 30 days that have no Beanconqueror data yet to Beanconqueror Filter3 brews,
+  by time and cup weight, the same way the analysis scripts do;
+- fills in coffee, roaster, grinder, grind, dose, cup weight, TDS and EY. On brews recorded through the skin it only
+  fills fields that are still empty, so nothing entered on the tablet is replaced;
+- updates the coffee picker's open bags (not finished, not frozen);
+- keeps a copy of each brew's previous values in `filter3-skin/bc-import-backup`, and the result in
+  `filter3-skin/bc-sync`.
+
+Only the copy of the skin running on the tablet processes the inbox, and never during a brew or rinse.
+
+**On the iPhone (once).** In Shortcuts, create a shortcut named "Send Beanconqueror to Decaid":
+
+1. **Get Network Details** (Wi-Fi, Network Name), then **If** it is your home network (the rest goes inside the If).
+2. **Get Contents of Folder**: Files › On My iPhone › Beanconqueror › Download › Beanconqueror_export.
+3. **Filter Files**: Name begins with `Beanconqueror_automatic_export`, sort by Last Modified Date, Latest First,
+   limit 1.
+4. **Base64 Encode** the file, with Line Breaks set to **None**.
+5. **Get Contents of URL**: `http://<tablet>:8080/api/v1/store/filter3-skin/bc-inbox`, Method **POST**,
+   Request Body **JSON** with `name` (the file's Name), `sentAt` (Current Date) and `zipBase64` (the Base64
+   Encoded text).
+
+Then, under Automation, add **App › Beanconqueror › Is Closed › Run Immediately**, running that shortcut. Give the
+tablet a fixed address in your router so the URL keeps working. Away from home the shortcut does nothing; the next
+close at home sends a newer backup.
+
+**From a computer (fallback).** `analysis/sync_beanconqueror.py` does the same from a manual or automatic export
+on this computer:
 
 ```bash
 python3 -I analysis/sync_beanconqueror.py <decaid-host>:8080 <export folder or zip>           # dry run
 python3 -I analysis/sync_beanconqueror.py <decaid-host>:8080 <export folder or zip> --apply
 ```
 
-It downloads new Filter3 brews from Decaid (read-only), matches them to the export, and fills in coffee, grind,
-dose, cup weight, TDS and EY. Brews already imported are skipped, and brews recorded through the skin only get
-fields that are still empty. It also writes the open bags (not finished, not frozen) to the skin's coffee list.
-Each brew is backed up before it is changed; `import_beanconqueror.py <host> analysis/data --restore --apply`
-undoes the imports.
+It considers every Filter3 brew, not just the last 30 days, and backs up each brew to
+`analysis/data/bc_import_backup.jsonl`; `import_beanconqueror.py <host> analysis/data --restore --apply` undoes it.
 
 `scripts/peek-readonly.mjs URL OUTDIR [N]` screenshots a running skin (for example the tablet's, mid-brew) with
 every request other than GET and HEAD blocked, so the page cannot change the machine, workflow or store; it lists the
@@ -91,7 +120,7 @@ writes it blocked. A copy opened mid-brew starts its chart at page load and show
 
 `scripts/smoke.mjs` drives the built skin in headless Chrome and saves screenshots (`static`, `brew`, `rinse`,
 `rinse-adopt`, which arms a rinse as another screen would and reloads, `low-water`, which fakes a low tank and
-starts a brew from outside the skin, `warmup`, which replays a warm-up over a faked machine stream, `grind-default`, `saver` (as the tablet's WebView: sleep, screensaver and brightness), or `r2`, which fakes a connected
+starts a brew from outside the skin, `warmup`, which replays a warm-up over a faked machine stream, `grind-default`, `saver` (as the tablet's WebView: sleep, screensaver and brightness), `bc-sync` (as the tablet: sends a made-up Beanconqueror backup for the latest simulated brew, then the same one again), or `r2`, which fakes a connected
 refractometer). These modes write to the Decaid they point at: use a simulated instance, never the machine. In the Decaid repository, run it through `scripts/headless-chrome.sh run -- node …`.
 
 ## Licence

@@ -350,9 +350,21 @@ on the brews before it:
 
 Past brews were given their Beanconqueror coffee, grind, dose, cup weight,
 TDS and EY with `analysis/import_beanconqueror.py`, so the model starts with
-history. `analysis/sync_beanconqueror.py` repeats this for new brews from any
-later export, including Beanconqueror's automatic backup zip. It only fills
-empty fields on brews recorded through the skin, and writes the open bags to
+history. New brews are synced on the tablet: an iPhone Shortcut posts Beanconqueror's
+automatic backup zip (base64, about 150 KB) to the store key `bc-inbox` when
+Beanconqueror closes, and the skin running in the tablet's WebView processes
+it (`src/domain/bcsync.ts`). It is a port of the Python pipeline (`bc_load`,
+`match`, `import_beanconqueror`): `test/bc-parity.test.ts` checks that it pairs
+exactly the same brews as `match.py` across the whole private history and
+imports the same readings (the test skips when that data is absent). To stay
+light it only considers Filter3 brews from the last 30 days that carry no
+`extras.beanconqueror` and are not water-only, against Beanconqueror Filter3
+brews not already imported; a brew's final weight comes from the skin's
+saved metrics, or from its record when the skin did not record it. The inbox
+is claimed (deleted) before processing, an identical backup (same content
+hash) is only noted as checked, and the result goes to `bc-sync` for Settings.
+`analysis/sync_beanconqueror.py` does the same from a computer. Both only fill
+empty fields on brews recorded through the skin, and write the open bags to
 the skin store key `coffees`. The coffee picker lists the current coffee,
 the five most recent coffees from brew history, the open bags, and then the
 older history, up to 12 names, compared without regard to case or spacing. Each imported brew carries `annotations.extras.beanconqueror` with

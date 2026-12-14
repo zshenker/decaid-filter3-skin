@@ -27,3 +27,22 @@ export function ratio(yieldG: number | null | undefined, doseG: number | null | 
 export function readyText(seconds: number): string {
   return seconds <= 5 ? 'almost ready' : `ready in ~${clock(seconds)}`;
 }
+
+export interface SyncLine {
+  title: string;
+  detail: string;
+  bad: boolean;
+}
+
+export function bcSyncLine(
+  status: { checkedAt: string; syncedAt: string | null; filled: number; bags: number; error: string | null } | null,
+  when: (iso: string) => string = dateTime,
+): SyncLine {
+  if (!status) return { title: 'Not synced yet', detail: 'Waiting for a backup from the iPhone Shortcut.', bad: false };
+  if (status.error) return { title: `Backup from ${when(status.checkedAt)} not read`, detail: status.error, bad: true };
+  const brews = status.filled === 1 ? '1 brew' : `${status.filled} brews`;
+  const bags = status.bags === 1 ? '1 open bag' : `${status.bags} open bags`;
+  const synced = status.syncedAt ? when(status.syncedAt) : when(status.checkedAt);
+  const checked = status.syncedAt && status.syncedAt !== status.checkedAt ? ` · no changes since, checked ${when(status.checkedAt)}` : '';
+  return { title: `Synced ${synced}`, detail: `Filled ${brews} · ${bags}${checked}`, bad: false };
+}

@@ -386,11 +386,19 @@ The DE1 reports ready with the group head about 10 °C below its target, not at
 the target (decentespresso/decaid#1396). The bundled time-to-ready plugin
 counts to the full target, so on this machine it reads 40-90 s high in the
 second half of a warm-up and can jump from 50 s to 150 s at the bend in the
-heating curve. The skin therefore makes its own estimate: the group
-temperature's rate over the last 12 s (at least 8 s and a 0.5 °C rise before
-it says anything) toward the target minus 10 °C. In the #1396 recording this
-was within a few seconds over the second half and ran low in the first
-minute, before the bend. The countdown ticks every second and only jumps when
+heating curve. The skin therefore makes its own estimate toward the target
+minus 10 °C, once the group has risen 0.5 °C over at least 8 s. On this
+machine the group heats at about 0.7 °C/s up to about 63 °C, then at about
+0.3 °C/s (two recorded warm-ups, from 19 °C and 42 °C; see the comment on
+#1396). Below 66 °C the estimate uses those two speeds. From 66 °C on, once
+the 12 s window is clear of the bend, it uses the group temperature's
+measured rate over the last 12 s. Replayed against both recordings it stays
+within 9 s of when the machine reported ready, from about 10 s after waking.
+A rate-only estimate read 33-44 s low before the bend and started near
+750 s. The two speeds are this machine's: another DE1 may need different
+constants, and the saved warm-ups (below) are there to check them.
+`test/warmup-replay.test.ts` replays any recordings saved under
+`analysis/data/warmups-*/`. The countdown ticks every second and only jumps when
 a new estimate differs by more than 8 s. It reads "ready in ~0:25", then
 "almost ready" in the last 5 s, or as soon as the mix water comes within 3 °C
 of the group target: in the #1396 recording the mix temperature jumped from 79

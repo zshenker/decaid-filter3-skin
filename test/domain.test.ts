@@ -556,6 +556,15 @@ describe('warmupEstimateS', () => {
   it('says ready is imminent once past the ready point', () => {
     expect(warmupEstimateS([at(0, 83), at(12, 84.5)], 94)).toBe(0);
   });
+
+  it('allows for the group heating more slowly above 63 degrees', () => {
+    expect(warmupEstimateS([at(0, 40), at(12, 48)], 94)).toBe(91);
+    expect(warmupEstimateS([at(0, 62), at(12, 64)], 94)).toBe(67);
+  });
+
+  it('gives a sensible first number as soon as the group starts warming', () => {
+    expect(warmupEstimateS([at(0, 42.2), at(10.4, 42.8)], 94)).toBe(99);
+  });
 });
 
 describe('nextCountdown', () => {

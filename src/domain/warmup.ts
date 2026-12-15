@@ -12,6 +12,17 @@ export interface TempPoint {
 }
 
 export const MIX_NEAR_TARGET_C = 3;
+export const SLOWDOWN_C = 63;
+export const FAST_RATE_C_S = 0.7;
+export const SLOW_RATE_C_S = 0.3;
+const MEASURED_RATE_FROM_C = SLOWDOWN_C + 3;
+
+function twoSpeedEstimateS(groupC: number, finishC: number): number {
+  const fastUntil = Math.min(SLOWDOWN_C, finishC);
+  const fastS = Math.max(0, fastUntil - groupC) / FAST_RATE_C_S;
+  const slowS = Math.max(0, finishC - Math.max(groupC, fastUntil)) / SLOW_RATE_C_S;
+  return Math.round(fastS + slowS);
+}
 
 export function warmupEstimateS(points: TempPoint[], targetC: number, mixC?: number): number | null {
   const last = points[points.length - 1];
@@ -25,6 +36,7 @@ export function warmupEstimateS(points: TempPoint[], targetC: number, mixC?: num
   if (last.c >= finish) return 0;
   const rise = last.c - first.c;
   if (rise < MIN_RISE_C) return null;
+  if (last.c < MEASURED_RATE_FROM_C) return twoSpeedEstimateS(last.c, finish);
   return Math.round((finish - last.c) / (rise / spanS));
 }
 

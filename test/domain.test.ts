@@ -321,9 +321,9 @@ describe('refractometer frames', () => {
 
 describe('coffee names', () => {
   it('ignores case and spacing when comparing', () => {
-    expect(cleanCoffeeName('  El   Paraiso (Sake Lot) ')).toBe('El Paraiso (Sake Lot)');
-    expect(sameCoffee('el paraiso (sake lot)', 'El Paraiso  (Sake Lot)')).toBe(true);
-    expect(sameCoffee('El Paraiso', 'El Paraiso (Sake Lot)')).toBe(false);
+    expect(cleanCoffeeName('  Hill   Farm (Natural Lot) ')).toBe('Hill Farm (Natural Lot)');
+    expect(sameCoffee('hill farm (natural lot)', 'Hill Farm  (Natural Lot)')).toBe(true);
+    expect(sameCoffee('Hill Farm', 'Hill Farm (Natural Lot)')).toBe(false);
     expect(sameCoffee('', '')).toBe(true);
   });
 

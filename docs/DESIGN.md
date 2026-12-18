@@ -234,9 +234,18 @@ already saved by then, so the sheet only asks for what a person knows:
   5 s has a weight flow within 0.3 g/s and a spread of at most 1 g; the yield
   is the median of those readings. Watching ends early if the reading falls
   20 g below the recent median (the cup was lifted or the scale tared), the
-  scale disconnects, a new brew starts, or 3 minutes pass. While it watches,
-  the sheet shows "Yield · draining" and the median of the last three
-  readings, so a single press on the cup doesn't count. The result is saved
+  scale disconnects, a new brew starts, or 3 minutes pass. Only readings that
+  follow the drip count towards the yield: each may rise by at most 2 g plus
+  2 g/s since the last one, and fall by at most 1 g. A press on the carafe, such
+  as grabbing it before lifting, is skipped, and a new level that holds for 3 s
+  is followed. While it watches, the sheet shows "Yield · draining" and the
+  median of the last three such readings. The first brew on 0.1.11 (Dec 18) was
+  saved as `lifted` at 370.6 g, 76 g above the end of the recording. That gives
+  (cup + 2 × dose) ÷ reported water of 1.29, above the 1.18 median of past
+  full-cup weights and the 1.17–1.25 of the earlier skin-recorded brews. The
+  lift used the last three raw readings, which could include the press of
+  grabbing the carafe; 0.1.12 skips those and keeps a trace, so a case like
+  this can be checked. The result is saved
   as `extras.filter3.cup` (table below). When it isn't `interrupted` and has
   a weight, it also becomes `actualYield`, which is used for EY, ratio and the
   TDS range. If this screen already saved the review, `actualYield` and
@@ -295,7 +304,7 @@ trace:
 | `drainRateWet3` | Mean weight flow in Wet 3 against the programmed flow: above it the bed is draining a backlog, at it the bed is at equilibrium |
 | `peakPressureBar` | Bed resistance and clogging |
 | `slurry` | The live slurry check: low, ok or high |
-| `cup` | The cup after the brew: `status` (`settled`, `lifted`, `timeout`, `disconnected` or `interrupted`), `weightG` (the settled median, or for the others the median of the last three readings; null if the cup was already off the scale), `drainG` (that weight minus `finalWeightG`, the weight at the end of the recording) and `afterS` (seconds from the end of the brew to the result). Only `settled` means the drip had stopped. Brews from before 0.1.11 have no `cup` |
+| `cup` | The cup after the brew: `status` (`settled`, `lifted`, `timeout`, `disconnected` or `interrupted`), `weightG` (the settled median, or for the others the median of the last three readings; null if the cup was already off the scale), `drainG` (that weight minus `finalWeightG`, the weight at the end of the recording) `afterS` (seconds from the end of the brew to the result), and from 0.1.12 `trace`: the readings after the brew as `[seconds, grams, g/s]`, two a second, at most 400. Only `settled` means the drip had stopped. Brews from before 0.1.11 have no `cup` |
 
 Entered on the review sheet:
 

@@ -17,7 +17,6 @@ import {
   extractionYield,
   projectStop,
   smooth,
-  cupReading,
   tdsBand,
   timeToWeightS,
   weightAtS,
@@ -169,15 +168,6 @@ describe('brew signals', () => {
   it('finds or extrapolates the time to the stop weight', () => {
     expect(timeToWeightS(ramp, 180)).toBeCloseTo(150, 5);
     expect(timeToWeightS(ramp, 252)).toBeCloseTo(210, 5);
-  });
-
-  it('accepts a scale reading as the cup only near the final weight', () => {
-    expect(cupReading(295, 306.44)).toBe(306.4);
-    expect(cupReading(295, 293.5)).toBe(293.5);
-    expect(cupReading(295, 12)).toBeNull();
-    expect(cupReading(295, 400)).toBeNull();
-    expect(cupReading(null, 306)).toBeNull();
-    expect(cupReading(295, null)).toBeNull();
   });
 
   it('derives the TDS band from the EY band, dose and cup', () => {

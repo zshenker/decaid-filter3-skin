@@ -11,21 +11,22 @@ import {
   type SlurryCheck,
   type TasteTag,
 } from '../../domain/advice';
-import { cupReading, extractionYield, tdsBand, type BrewMetrics, type StopKind } from '../../domain/metrics';
+import { currentCupG } from '../../domain/settle';
+import { extractionYield, tdsBand, type BrewMetrics, type StopKind } from '../../domain/metrics';
 import { adviceFor, beanPoints, rememberNextGrind } from '../../state/grind';
 import {
   brewInputs,
   client,
+  cupWatch,
   findPersistedShotId,
   lastBrew,
   loadRecentCoffees,
   prefs,
   report,
   reviewOpen,
-  scale,
-  scaleConnected,
   setBrewInputs,
   slurryAnswer,
+  reviewSaved,
 } from '../../state/store';
 import { findRefractometer, measureTds, watchTds } from '../../state/tds';
 import { CoffeePicker } from '../components/CoffeePicker';
@@ -67,10 +68,9 @@ export function ReviewSheet() {
       .catch(() => setHistory([]));
   }, [draft.coffeeName]);
   const at = Date.parse(last.timestamp);
-  const peakCup = useRef<number | null>(null);
-  const reading = cupReading(last.metrics.finalWeightG, scaleConnected.value ? (scale.value?.weight ?? null) : null);
-  if (reading != null && (peakCup.current == null || reading > peakCup.current)) peakCup.current = reading;
-  const cupG = peakCup.current ?? last.metrics.finalWeightG;
+  const watching = cupWatch.value?.brewTimestamp === last.timestamp ? cupWatch.value.watch : null;
+  const cupG = (watching ? currentCupG(watching) : null) ?? last.metrics.finalWeightG;
+  const draining = watching != null && watching.result == null;
   const points = withDraftPoint(history, cupG, draft, at);
   const grind = Number.parseFloat(draft.grindSetting);
   const signals = signalsFrom(last.metrics, draft);
@@ -97,6 +97,7 @@ export function ReviewSheet() {
         annotations: { ...(last.annotations ?? {}), ...saved.annotations },
         workflow: { ...last.workflow, context: { ...ctx, ...saved.context } },
       };
+      reviewSaved(last.timestamp);
       reviewOpen.value = false;
       void loadRecentCoffees();
     } catch (error) {
@@ -139,7 +140,7 @@ export function ReviewSheet() {
           No coffee detected: the cup caught the prewet water straight away. This run won't count towards grind advice.
         </p>
       ) : null}
-      <ReviewForm metrics={last.metrics} cupG={cupG} draft={draft} onChange={setDraft} autoFocus />
+      <ReviewForm metrics={last.metrics} cupG={cupG} draining={draining} draft={draft} onChange={setDraft} autoFocus />
     </Sheet>
   );
 }
@@ -176,6 +177,7 @@ function sentenceCase(text: string): string {
 export function ReviewForm(props: {
   metrics: BrewMetrics;
   cupG: number | null;
+  draining?: boolean;
   draft: ReviewDraft;
   onChange(draft: ReviewDraft): void;
   autoFocus?: boolean;
@@ -245,7 +247,7 @@ export function ReviewForm(props: {
       <Stars value={draft.stars} onChange={(v) => set('stars', v)} autoFocus={props.autoFocus} />
 
       <div class="stat-grid three">
-        <Stat label="Yield" value={fixed(cupG, 0)} unit="g" />
+        <Stat label={props.draining ? 'Yield · draining' : 'Yield'} value={fixed(cupG, 0)} unit="g" />
         <Stat label="Time" value={clock(metrics.brewTimeS)} />
         <Stat label="Ratio" value={ratio(cupG, draft.doseG)} />
       </div>

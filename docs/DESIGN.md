@@ -226,12 +226,26 @@ already saved by then, so the sheet only asks for what a person knows:
   reading taken with the button on the R2 fills TDS by itself. The hint then
   shows "R2 · EY 22.4 %". The R2 can connect after the sheet opens; the skin
   looks for it every 5 s.
-- Yield is the cup weight, not the weight when the machine stopped. Up to
-  about 15 g still drips through after the stop, so while the sheet is open
-  the skin keeps the highest scale reading within 2 g below and 80 g above the
-  final brew weight. That is saved as `actualYield` and used for EY, ratio
-  and the TDS range. This matches Beanconqueror's cup weight, which the
-  imported history uses.
+- Yield is the cup weight once the drip has stopped, not the weight when the
+  machine stopped. The recording ends when the pump stops, with the cup still
+  gaining 1–1.5 g/s, and 13–72 g more had drained into the cup on the first
+  skin-recorded brews. After a brew the skin keeps watching the scale, whether
+  or not the sheet is open. The weight counts as settled once every reading for
+  5 s has a weight flow within 0.3 g/s and a spread of at most 1 g; the yield
+  is the median of those readings. Watching ends early if the reading falls
+  20 g below the recent median (the cup was lifted or the scale tared), the
+  scale disconnects, a new brew starts, or 3 minutes pass. While it watches,
+  the sheet shows "Yield · draining" and the median of the last three
+  readings, so a single press on the cup doesn't count. The result is saved
+  as `extras.filter3.cup` (table below). When it isn't `interrupted` and has
+  a weight, it also becomes `actualYield`, which is used for EY, ratio and the
+  TDS range. If this screen already saved the review, `actualYield` and
+  `drinkEy` are updated. Nothing else's value is replaced: there is no hand
+  entry for yield, and a cup weight Beanconqueror sync filled before the review
+  was saved is left alone until Done, which saves the skin's yield as it always
+  has. On skin-recorded brews the measured cup weight wins over Beanconqueror's,
+  because sync only fills empty fields. This replaced keeping the highest reading while the sheet was
+  open, which counted any lift or press on the cup.
 - A sticky footer with the advice and Done. The backdrop and Escape do
   nothing: Done is the only exit, and it never loses data because nothing is
   required.
@@ -281,6 +295,7 @@ trace:
 | `drainRateWet3` | Mean weight flow in Wet 3 against the programmed flow: above it the bed is draining a backlog, at it the bed is at equilibrium |
 | `peakPressureBar` | Bed resistance and clogging |
 | `slurry` | The live slurry check: low, ok or high |
+| `cup` | The cup after the brew: `status` (`settled`, `lifted`, `timeout`, `disconnected` or `interrupted`), `weightG` (the settled median, or for the others the median of the last three readings; null if the cup was already off the scale), `drainG` (that weight minus `finalWeightG`, the weight at the end of the recording) and `afterS` (seconds from the end of the brew to the result). Only `settled` means the drip had stopped. Brews from before 0.1.11 have no `cup` |
 
 Entered on the review sheet:
 

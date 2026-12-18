@@ -18,7 +18,7 @@ browser. Light and dark modes follow the system setting.
   started from the machine's COFFEE button (can be turned off).
 - **Review:** yield, brew time, time to first drip, Wet 3 drain rate and peak pressure are saved
   automatically. You add stars, and optionally TDS, taste and notes. With a DiFluid R2 connected to Decaid,
-  a reading taken on the R2 fills TDS by itself. EY uses the cup weight after the drip finishes.
+  a reading taken on the R2 fills TDS by itself. Yield is the cup weight once the drip has stopped: the skin keeps watching the scale after the brew and saves how it ended (settled, cup lifted or timed out).
 - **Next brew:** suggests how far to change the grind (for example "0.5 finer"), from a small per-bean model
   fitted to about 1,300 past brews. It works from measured EY, and before a coffee has one it falls back to
   the brew curve, the slurry check and taste. See [docs/DESIGN.md](docs/DESIGN.md#grind-advice).
@@ -49,13 +49,19 @@ To install from GitHub instead: **Install skin → GitHub Release**, then enter 
 
 ```bash
 npm install
-npm run dev          # http://localhost:5173/?gateway=<decaid-host>:8080
+DECAID_GATEWAY=http://<decaid-host>:8080 npm run dev   # then open http://localhost:5173/?gateway=localhost:5173
 npm test             # unit tests
 npm run build        # type-check, build to dist/, and package release/decaid-filter3-skin.zip
 ```
 
 When Decaid serves the skin, it talks to the API on port 8080 of the same host. In a browser, pass
 `?gateway=host:port` once; the address is remembered, and can be changed in Settings.
+
+Current Decaid refuses API requests from pages it didn't serve, so a dev server can't call it directly. `npm run dev`
+and `vite preview` forward `/api` and `/ws` to `DECAID_GATEWAY` (default `http://localhost:8080`), strip the
+`Origin` header, and refuse other origins, as Decaid's skin docs describe. Point the page at the dev server itself
+with `?gateway=localhost:5173` (or `:4173` for the preview). `scripts/smoke.mjs` sends its own API calls with plain
+HTTP requests, because Node's `fetch` adds browser headers that Decaid refuses.
 
 To work without the machine, run Decaid from its repository in replay mode, which replays a recorded Filter3
 brew:

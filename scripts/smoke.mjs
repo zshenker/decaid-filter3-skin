@@ -1,6 +1,23 @@
 import { chromium } from 'playwright-core';
 import { mkdirSync } from 'node:fs';
+import { request } from 'node:http';
 import { strToU8, zipSync } from 'fflate';
+
+function fetch(url, init = {}) {
+  return new Promise((resolve, reject) => {
+    const req = request(url, { method: init.method ?? 'GET', headers: init.headers ?? {} }, (res) => {
+      const chunks = [];
+      res.on('data', (c) => chunks.push(c));
+      res.on('end', () => {
+        const body = Buffer.concat(chunks).toString('utf8');
+        resolve({ status: res.statusCode, ok: res.statusCode < 400, text: async () => body, json: async () => JSON.parse(body) });
+      });
+    });
+    req.on('error', reject);
+    if (init.body != null) req.write(init.body);
+    req.end();
+  });
+}
 
 const url = process.argv[2] ?? 'http://localhost:4173/?gateway=localhost:8080';
 const out = process.argv[3] ?? 'smoke-output';
@@ -88,16 +105,27 @@ try {
       }
     }
     await page.getByRole('dialog', { name: 'How was it?' }).waitFor({ timeout: 180000 });
-    await page.waitForTimeout(3000);
-    await shot('review');
+    const yieldLabel = () => page.locator('.stat', { hasText: 'Yield' }).first().innerText();
+    console.log('yield at review:', JSON.stringify(await yieldLabel()));
+    if (!process.env.SMOKE_FAST_DONE) {
+      await page.waitForTimeout(3000);
+      await shot('review');
+      await page.waitForTimeout(6000);
+      console.log('yield after 9 s:', JSON.stringify(await yieldLabel()));
+    }
     await page.getByRole('radio', { name: '4 stars' }).click();
     await page.getByRole('button', { name: 'Sweet' }).click();
     await page.locator('input[placeholder="%"]').fill(process.env.SMOKE_TDS ?? '1.30');
     await page.waitForTimeout(300);
     await shot('review-filled');
     await page.getByRole('button', { name: 'Done' }).click();
-    await page.waitForTimeout(2000);
+    await page.waitForTimeout(process.env.SMOKE_FAST_DONE ? 12000 : 2000);
     await shot('after-save');
+    const gateway = new URL(url).searchParams.get('gateway') ?? 'localhost:8080';
+    const latest = await (await fetch(`http://${gateway}/api/v1/shots?profileTitle=Filter3&limit=1`)).json();
+    const full = await (await fetch(`http://${gateway}/api/v1/shots/${latest.items[0].id}`)).json();
+    const saved = full.annotations;
+    console.log('saved cup:', JSON.stringify(saved?.extras?.filter3?.cup), 'actualYield:', saved?.actualYield, 'final:', saved?.extras?.filter3?.finalWeightG);
     await page.locator('.last-brew').click();
     await page.waitForTimeout(2500);
     await shot('history-detail');

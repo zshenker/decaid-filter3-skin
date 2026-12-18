@@ -27,7 +27,8 @@ import {
   type TempPoint,
   type WarmupRecord,
 } from '../domain/warmup';
-import { computeMetrics, samplesFrom, type BrewMetrics, type Sample } from '../domain/metrics';
+import { computeMetrics, extractionYield, samplesFrom, type BrewMetrics, type Sample } from '../domain/metrics';
+import { addCupReading, endCupWatch, startCupWatch, type CupResult, type CupWatch } from '../domain/settle';
 import { FILTER3_TITLE, isFilter3, num, phasesOf, programmedWaterMl, stopWeightOf, timeEndS } from '../domain/profile';
 import {
   isRinseWorkflow,
@@ -87,6 +88,14 @@ export interface LastBrew {
 }
 
 export const lastBrew = signal<LastBrew | null>(null);
+
+export interface BrewCupWatch {
+  brewTimestamp: string;
+  watch: CupWatch;
+}
+
+export const cupWatch = signal<BrewCupWatch | null>(null);
+let reviewSavedFor: string | null = null;
 export const reviewOpen = signal(false);
 export const slurryAnswer = signal<SlurryCheck | null>(null);
 export const rinseStage = signal<RinseStage>('idle');
@@ -174,13 +183,17 @@ export async function start(): Promise<void> {
       onMessage: (message) => {
         if ('status' in message) {
           scaleConnected.value = message.status === 'connected';
-          if (!scaleConnected.value) scale.value = null;
+          if (!scaleConnected.value) {
+            scale.value = null;
+            stopCupWatch('disconnected');
+          }
           return;
         }
         batch(() => {
           scaleConnected.value = true;
           scale.value = message;
         });
+        watchCup(message);
       },
     }),
     openSocket<ShotStateEvent>({ url: `${ws}/ws/v1/machine/shotState`, onMessage: onShotEvent }),
@@ -364,8 +377,58 @@ function onShotEvent(event: ShotStateEvent): void {
   }
 }
 
+function watchCup(reading: ScaleSnapshot): void {
+  const current = cupWatch.value;
+  if (!current || current.watch.result) return;
+  const watch = addCupReading(current.watch, Date.now(), reading.weight, reading.weightFlow);
+  if (watch === current.watch) return;
+  cupWatch.value = { ...current, watch };
+  if (watch.result) void saveCupResult(current.brewTimestamp, watch.result);
+}
+
+function stopCupWatch(status: 'disconnected' | 'interrupted'): void {
+  const current = cupWatch.value;
+  if (!current || current.watch.result) return;
+  const watch = endCupWatch(current.watch, status, Date.now());
+  cupWatch.value = { ...current, watch };
+  if (watch.result) void saveCupResult(current.brewTimestamp, watch.result);
+}
+
+async function saveCupResult(brewTimestamp: string, result: CupResult): Promise<void> {
+  try {
+    const brew = lastBrew.value;
+    if (!brew || brew.timestamp !== brewTimestamp) return;
+    const id = brew.shotId ?? (await findPersistedShotId());
+    if (!id) return;
+    const patch: ShotAnnotations = { extras: { filter3: { cup: result } } };
+    const latest = lastBrew.value;
+    const ours = latest?.timestamp === brewTimestamp && reviewSavedFor === brewTimestamp;
+    const reviewed = ours ? latest.annotations : null;
+    if (latest && reviewed && result.weightG != null && result.weightG > 0) {
+      patch.actualYield = result.weightG;
+      patch.drinkEy = extractionYield(reviewed.drinkTds ?? 0, result.weightG, reviewed.actualDoseWeight ?? 0);
+      lastBrew.value = {
+        ...latest,
+        shotId: id,
+        annotations: { ...reviewed, actualYield: patch.actualYield, drinkEy: patch.drinkEy },
+      };
+    }
+    await client.value.updateShot(id, { annotations: patch });
+  } catch (error) {
+    report(error);
+  }
+}
+
+export function reviewSaved(brewTimestamp: string): void {
+  reviewSavedFor = brewTimestamp;
+  const result = cupWatch.value?.brewTimestamp === brewTimestamp ? cupWatch.value.watch.result : null;
+  const saved = lastBrew.value?.annotations?.actualYield ?? null;
+  if (result?.weightG != null && result.weightG !== saved) void saveCupResult(brewTimestamp, result);
+}
+
 function beginSession(shotId: string | null): void {
   clearTimeout(finishTimer);
+  stopCupWatch('interrupted');
   const wf = workflow.value;
   const kind = isRinseWorkflow(wf) ? 'rinse' : isFilter3(wf?.profile) ? 'filter3' : 'other';
   batch(() => {
@@ -434,10 +497,14 @@ function finishSession(): void {
   }
   const wf = done.workflow;
   const metrics = computeMetrics(asMeasurements(done.startedAt, done.samples), wf.profile, stopWeightOf(wf), done.stopReason);
+  const timestamp = new Date(done.startedAt).toISOString();
   batch(() => {
+    cupWatch.value = scaleConnected.value
+      ? { brewTimestamp: timestamp, watch: startCupWatch(metrics.finalWeightG, Date.now()) }
+      : null;
     lastBrew.value = {
       shotId: done.shotId,
-      timestamp: new Date(done.startedAt).toISOString(),
+      timestamp,
       samples: done.samples,
       metrics,
       workflow: wf,

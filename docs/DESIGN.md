@@ -388,10 +388,16 @@ saved metrics, or from its record when the skin did not record it. The inbox
 is claimed (deleted) before processing, an identical backup (same content
 hash) is only noted as checked, and the result goes to `bc-sync` for Settings.
 `analysis/sync_beanconqueror.py` does the same from a computer. Both only fill
-empty fields on brews recorded through the skin, and write the open bags to
-the skin store key `coffees`. The coffee picker lists the current coffee,
-the five most recent coffees from brew history, the open bags, and then the
-older history, up to 12 names, compared without regard to case or spacing. Each imported brew carries `annotations.extras.beanconqueror` with
+empty fields on brews recorded through the skin, and write the open bags and
+the names of archived coffees (finished or frozen, with no open bag of the
+same name) to the skin store key `coffees`. The coffee picker lists the
+current coffee, the five most recent coffees from brew history, the open
+bags, and then the older history, up to 12 names, compared without regard to
+case or spacing; archived names are left out unless one is the current
+coffee. A `bc-sync` status without `format: 2` was written before archived
+names were saved, so the next send of the same backup is read again. Copies
+of the skin that do not process the inbox poll `bc-sync` and reload the
+coffee list when `syncedAt` changes. Each imported brew carries `annotations.extras.beanconqueror` with
 the source brew id. The script backs up each record before writing and can
 restore it with `--restore`.
 

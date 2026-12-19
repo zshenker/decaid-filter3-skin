@@ -333,6 +333,21 @@ describe('coffee names', () => {
     ]);
   });
 
+  it('leaves out coffees Beanconqueror has archived, unless one is chosen', () => {
+    const history = ['Old', 'Open', 'Typed elsewhere', 'Older'];
+    expect(coffeeOptions('old', history, ['Open', 'New bag'], ['older'], ['OLD', 'Older'])).toEqual([
+      'old',
+      'Open',
+      'Typed elsewhere',
+      'New bag',
+    ]);
+    expect(coffeeOptions('', history, ['Open', 'New bag'], [], ['Old', 'Older'])).toEqual([
+      'Open',
+      'Typed elsewhere',
+      'New bag',
+    ]);
+  });
+
   it('lists recent coffees once each, newest first', () => {
     expect(distinctCoffees(['B', 'a', '', null, 'A ', 'c', 'b', 'd'], 3)).toEqual(['B', 'a', 'c']);
   });

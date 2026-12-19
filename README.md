@@ -88,11 +88,13 @@ rest. No other computer is involved.
   by time and cup weight, the same way the analysis scripts do;
 - fills in coffee, roaster, grinder, grind, dose, cup weight, TDS and EY. On brews recorded through the skin it only
   fills fields that are still empty, so nothing entered on the tablet is replaced;
-- updates the coffee picker's open bags (not finished, not frozen);
+- updates the coffee picker's open bags (not finished, not frozen) and leaves out coffees Beanconqueror has
+  archived, keeping only the one chosen for the current brew;
 - keeps a copy of each brew's previous values in `filter3-skin/bc-import-backup`, and the result in
   `filter3-skin/bc-sync`.
 
-Only the copy of the skin running on the tablet processes the inbox, and never during a brew or rinse.
+Only the copy of the skin running on the tablet processes the inbox, and never during a brew or rinse. Other copies
+reload the coffee list within a minute of a sync.
 
 **On the iPhone (once).** Build the shortcut on a Mac and AirDrop it to the iPhone:
 

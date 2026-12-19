@@ -26,9 +26,18 @@ export function distinctCoffees(names: (string | null | undefined)[], max: numbe
 const RECENT_FIRST = 5;
 const MAX_OPTIONS = 12;
 
-export function coffeeOptions(current: string, history: string[], openBags: string[], typed: string[]): string[] {
+export function coffeeOptions(
+  current: string,
+  history: string[],
+  openBags: string[],
+  typed: string[],
+  archived: string[] = [],
+): string[] {
+  const gone = new Set(archived.map(coffeeKey));
+  const keep = (name: string) => !gone.has(coffeeKey(name));
+  const recent = history.filter(keep);
   return distinctCoffees(
-    [current, ...history.slice(0, RECENT_FIRST), ...openBags, ...typed, ...history.slice(RECENT_FIRST)],
+    [current, ...recent.slice(0, RECENT_FIRST), ...openBags, ...typed.filter(keep), ...recent.slice(RECENT_FIRST)],
     MAX_OPTIONS,
   );
 }

@@ -12,7 +12,8 @@ Steps:
   3. Match Decaid brews to Beanconqueror brews (bc_load, shot_features, match).
   4. Import the matched readings (see import_beanconqueror.py).
   5. Write the open bags (not finished, not in the freezer, most recently used
-     first) to the skin's store key "coffees", so the coffee picker offers them.
+     first) to the skin's store key "coffees", so the coffee picker offers them,
+     with the names of archived coffees, which the picker leaves out.
 
 Without --apply, nothing is written to Decaid: steps 4 and 5 report what they
 would do.
@@ -81,6 +82,24 @@ def clean_name(name):
     return re.sub(r"\s+", " ", (name or "").strip())
 
 
+def is_open(bean):
+    return not bean.get("finished") and not (bean.get("frozenDate") and not bean.get("unfrozenDate"))
+
+
+def archived_coffees(export_dir):
+    beans = json.loads((export_dir / "Beanconqueror.json").read_text()).get("BEANS") or []
+    open_names = {clean_name(b.get("name")).lower() for b in beans if is_open(b)}
+    seen, result = set(), []
+    for bean in beans:
+        name = clean_name(bean.get("name"))
+        key = name.lower()
+        if not name or is_open(bean) or key in open_names or key in seen:
+            continue
+        seen.add(key)
+        result.append(name)
+    return result
+
+
 def open_bags(export_dir):
     doc = json.loads((export_dir / "Beanconqueror.json").read_text())
     brews = list(doc.get("BREWS") or [])
@@ -96,9 +115,7 @@ def open_bags(export_dir):
     bags = []
     for bean in doc.get("BEANS") or []:
         name = clean_name(bean.get("name"))
-        if not name or bean.get("finished"):
-            continue
-        if bean.get("frozenDate") and not bean.get("unfrozenDate"):
+        if not name or not is_open(bean):
             continue
         config = bean.get("config") or {}
         roast_ts = parse_date(bean.get("roastingDate"))
@@ -146,7 +163,11 @@ def main(argv):
     bags = open_bags(export_dir)
     print(f"5. {len(bags)} open bags:", ", ".join(b["name"] for b in bags) or "none")
     if apply:
-        body = {"updatedAt": datetime.now(timezone.utc).isoformat(timespec="seconds"), "coffees": bags}
+        body = {
+            "updatedAt": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            "coffees": bags,
+            "archived": archived_coffees(export_dir),
+        }
         request(host, "POST", f"/api/v1/store/filter3-skin/{STORE_KEY}", body)
         print("   Written to the skin's coffee list.")
     else:

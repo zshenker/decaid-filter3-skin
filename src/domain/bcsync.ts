@@ -10,6 +10,7 @@ export const BC_STATUS_KEY = 'bc-sync';
 export const BC_BACKUP_KEY = 'bc-import-backup';
 export const COFFEES_KEY = 'coffees';
 export const LOOKBACK_DAYS = 30;
+export const SYNC_FORMAT = 2;
 const MATCH_MARGIN_S = 3600;
 const MAX_BACKUPS = 500;
 const SHOT_PAGE = 100;
@@ -30,6 +31,7 @@ export interface BcSyncStatus {
   alreadyDone: number;
   bags: number;
   error: string | null;
+  format?: number;
 }
 
 export interface SyncResult {
@@ -47,6 +49,10 @@ export function contentHash(text: string): string {
     h = Math.imul(h, 0x01000193) >>> 0;
   }
   return `${h.toString(16).padStart(8, '0')}-${text.length}`;
+}
+
+export function alreadySynced(previous: BcSyncStatus | null, hash: string): previous is BcSyncStatus {
+  return previous != null && previous.hash === hash && !previous.error && previous.format === SYNC_FORMAT;
 }
 
 export function inboxZip(inbox: BcInbox | string | null): string | null {
@@ -127,7 +133,7 @@ export async function syncExport(api: SyncApi, zipBase64: string, now: Date): Pr
   for (const plan of plans) {
     await api.updateShot(plan.shot.id, plan.body as Parameters<SyncApi['updateShot']>[1]);
   }
-  await api.storeSet(COFFEES_KEY, { updatedAt: importedAt, coffees: exported.bags });
+  await api.storeSet(COFFEES_KEY, { updatedAt: importedAt, coffees: exported.bags, archived: exported.archived });
   return {
     filled: plans.map((p) => p.shot.id),
     alreadyDone: referenced.size,

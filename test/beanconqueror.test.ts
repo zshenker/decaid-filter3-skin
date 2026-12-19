@@ -19,6 +19,8 @@ import {
   inboxZip,
   syncExport,
   type SyncApi,
+  alreadySynced,
+  SYNC_FORMAT,
 } from '../src/domain/bcsync';
 import { bcSyncLine } from '../src/ui/format';
 
@@ -126,6 +128,19 @@ describe('Beanconqueror export', () => {
     const parsed = parseExport(unzipExport(base64ToBytes(zipBase64(doc))));
     expect(parsed.bags.map((b) => b.name)).toEqual(['House Blend', 'Thawed']);
     expect(parsed.bags[0]).toEqual({ name: 'House Blend', roaster: 'Sey', roastDate: '2026-11-20' });
+    expect(parsed.archived).toEqual(['Finished', 'Frozen']);
+  });
+
+  it('does not call a coffee archived while another bag of it is open', () => {
+    const beans = [
+      { config: { uuid: 'r1', unix_timestamp: NOW_S - 9 * DAY }, name: 'Repeat', finished: true },
+      { config: { uuid: 'r2', unix_timestamp: NOW_S - 2 * DAY }, name: 'repeat ' },
+      { config: { uuid: 'g1', unix_timestamp: NOW_S - 9 * DAY }, name: 'Gone', finished: true },
+      { config: { uuid: 'g2', unix_timestamp: NOW_S - 8 * DAY }, name: 'gone', finished: true },
+    ];
+    const parsed = parseExport(unzipExport(base64ToBytes(zipBase64(exportDoc([], beans)))));
+    expect(parsed.bags.map((b) => b.name)).toEqual(['repeat', 'House Blend']);
+    expect(parsed.archived).toEqual(['Gone']);
   });
 });
 
@@ -294,7 +309,7 @@ describe('syncing a backup sent to the tablet', () => {
       workflow: { context: { coffeeRoaster: 'Sey', targetDoseWeight: 22 } },
     });
     expect((store.get(BC_BACKUP_KEY) as ShotSnapshot[]).map((s) => s.id)).toEqual(['skin']);
-    expect(store.get(COFFEES_KEY)).toMatchObject({ coffees: [{ name: 'House Blend', roaster: 'Sey' }] });
+    expect(store.get(COFFEES_KEY)).toMatchObject({ coffees: [{ name: 'House Blend', roaster: 'Sey' }], archived: [] });
   });
 
   it('weighs a brew from its record when the skin did not record it', async () => {
@@ -337,5 +352,30 @@ describe('sync status line', () => {
     const status = { checkedAt: '2026-12-14T20:05:00Z', syncedAt: null, filled: 0, bags: 0, error: 'bad zip' };
     expect(bcSyncLine(status, when)).toEqual({ title: 'Backup from 20:05 not read', detail: 'bad zip', bad: true });
     expect(bcSyncLine(null).title).toBe('Not synced yet');
+  });
+});
+
+describe('repeat sends', () => {
+  const status = {
+    checkedAt: '2026-12-19T15:00:00Z',
+    syncedAt: '2026-12-19T15:00:00Z',
+    name: null,
+    sentAt: null,
+    hash: 'abc-1',
+    filled: 0,
+    alreadyDone: 0,
+    bags: 2,
+    error: null,
+  };
+
+  it('skips a backup it has already read', () => {
+    expect(alreadySynced({ ...status, format: SYNC_FORMAT }, 'abc-1')).toBe(true);
+    expect(alreadySynced({ ...status, format: SYNC_FORMAT }, 'abc-2')).toBe(false);
+    expect(alreadySynced({ ...status, format: SYNC_FORMAT, error: 'bad zip' }, 'abc-1')).toBe(false);
+    expect(alreadySynced(null, 'abc-1')).toBe(false);
+  });
+
+  it('reads the same backup again when it was read before archived coffees were saved', () => {
+    expect(alreadySynced(status, 'abc-1')).toBe(false);
   });
 });

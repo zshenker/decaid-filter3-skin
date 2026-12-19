@@ -1,4 +1,5 @@
 import { batch, computed, signal } from '@preact/signals';
+import { COFFEES_KEY } from '../domain/bcsync';
 import { DecaidClient } from '../api/client';
 import { gatewayFor, resolveGatewayHost } from '../api/gateway';
 import { openSocket, type SocketHandle } from '../api/socket';
@@ -58,6 +59,7 @@ export const memory = signal<BrewMemory>({});
 export const lastError = signal<string | null>(null);
 export const recentCoffeeNames = signal<string[]>([]);
 export const openBags = signal<OpenBag[]>([]);
+export const archivedCoffees = signal<string[]>([]);
 
 export interface OpenBag {
   name: string;
@@ -238,8 +240,7 @@ async function refresh(): Promise<void> {
     await saveShownGrind();
     if (!lastBrew.value) await loadLastBrew();
     await loadRecentCoffees();
-    const bags = await api.storeGet<{ coffees?: OpenBag[] }>('coffees').catch(() => null);
-    openBags.value = bags?.coffees ?? [];
+    await loadCoffees();
   } catch (error) {
     report(error);
   }
@@ -247,6 +248,17 @@ async function refresh(): Promise<void> {
 
 const RECENT_COFFEES = 12;
 const RECENT_COFFEE_SHOTS = 60;
+
+export async function loadCoffees(): Promise<void> {
+  const stored = await client.value
+    .storeGet<{ coffees?: OpenBag[]; archived?: string[] }>(COFFEES_KEY)
+    .catch(() => undefined);
+  if (stored === undefined) return;
+  batch(() => {
+    openBags.value = stored?.coffees ?? [];
+    archivedCoffees.value = stored?.archived ?? [];
+  });
+}
 
 export async function loadRecentCoffees(): Promise<void> {
   const page = await client.value

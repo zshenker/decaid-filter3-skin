@@ -1,6 +1,6 @@
 import { useState } from 'preact/hooks';
 import { coffeeOptions } from '../../domain/coffee';
-import { memory, openBags, recentCoffeeNames } from '../../state/store';
+import { archivedCoffees, memory, openBags, recentCoffeeNames } from '../../state/store';
 
 const NEW_COFFEE = '__new__';
 
@@ -12,6 +12,7 @@ export function CoffeePicker(props: { value: string; onChange(name: string): voi
     recentCoffeeNames.value,
     openBags.value.map((bag) => bag.name),
     memory.value.recentCoffees ?? [],
+    archivedCoffees.value,
   );
 
   if (adding || options.length === 0) {

@@ -25,15 +25,20 @@ browser. Light and dark modes follow the system setting.
   A water-only test run (no coffee in the basket) is recognised and gives no advice.
 - **Rinse:** one button rinses the basket with a fixed amount of water (50 g by default, − and + beside it) at Filter3's
   starting temperature, so the machine doesn't have to cool down for it, then switches back to Filter3 on its own.
-- **Status:** group temperature and its target (the profile step's temperature while brewing), tank level and the scale
-  battery, with warnings only when something needs attention. While the machine warms up: "Heating · ready
+- **Status:** group temperature and its target (the profile step's temperature while brewing), tank level, the scale
+  battery and the flow calibration, with warnings only when something needs attention. Tapping the scale chip (or
+  "No scale") opens the scale settings; tapping the calibration chip opens the Auto Flow Calibration plugin over the
+  skin. While the machine warms up: "Heating · ready
   in ~0:25", estimated toward the point where the DE1 actually reports ready.
 - **Sleep:** a Sleep button in the navigation puts the machine to sleep. On the tablet a black screensaver with
   the time covers the screen and dims it while the machine sleeps; tapping it wakes the machine and restores
   brightness.
-- **Settings:** grinder, slurry-check timing, rinse amount and temperature, the tank's full level, theme, and the Filter3
+- **Settings:** the scale and machine first (scan, connect, disconnect and forget scales; the scale you connect
+  becomes Decaid's preferred scale), then grinder, slurry-check timing, the tank's full level, rinse amount and
+  temperature, Beanconqueror, the pages of running plugins (Auto Flow Calibration first), theme, and the Filter3
   profile: stop weight (written to the profile and to Decaid's stop-at-weight together) and each step's time,
-  flow and temperature.
+  flow and temperature. Inside the Decaid app, **Decaid settings** at the bottom goes to Decaid's own dashboard for
+  everything else.
 
 See [docs/DESIGN.md](docs/DESIGN.md) for the reasoning, including a review of the Filter3 profile and of
 how Decaid stops a brew.

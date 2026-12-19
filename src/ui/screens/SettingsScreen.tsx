@@ -4,21 +4,56 @@ import { saveGatewayHost, servedByDecaid } from '../../api/gateway';
 import { isFilter3, num, programmedWaterMl, timeEndS, updateStep, withStopWeight } from '../../domain/profile';
 import { filter3StartTempC } from '../../domain/rinse';
 import { DEFAULT_FULL_MM, levelToMl } from '../../domain/water';
-import { gatewayHost, prefs, savePrefs, start, stopWeight, updateWorkflow, waterLevels, workflow } from '../../state/store';
+import {
+  client,
+  gatewayHost,
+  prefs,
+  savePrefs,
+  scale,
+  start,
+  stopWeight,
+  updateWorkflow,
+  waterLevels,
+  workflow,
+} from '../../state/store';
 import type { Prefs } from '../../state/prefs';
 import { Segmented, Stepper } from '../components/controls';
 import { bcSync } from '../../state/bcsync';
 import { bcSyncLine, clock } from '../format';
+import { machineRow, scaleRows, type DeviceStatus } from '../../domain/devices';
+import {
+  connectScale,
+  deviceBusy,
+  deviceList,
+  deviceNote,
+  disconnectScale,
+  forgetScale,
+  preferredScaleId,
+  reconnectMachine,
+  scanForScales,
+  scanning,
+} from '../../state/devices';
+import { calibration, pluginPageList, showCalibration, showPlugin } from '../../state/plugins';
+import { CALIBRATION_PLUGIN } from '../../domain/plugins';
+import { settingsSection } from '../nav';
 
 export function SettingsScreen() {
   const p = prefs.value;
   const set = <K extends keyof Prefs>(key: K, value: Prefs[K]) => void savePrefs({ ...p, [key]: value });
   const wf = workflow.value;
   const filter3TempC = wf && isFilter3(wf.profile) ? filter3StartTempC(wf.profile) : null;
+  const focus = settingsSection.value;
+  useEffect(() => {
+    if (!focus) return;
+    document.getElementById(`settings-${focus}`)?.scrollIntoView({ block: 'start' });
+    settingsSection.value = null;
+  }, [focus]);
 
   return (
     <div class="page narrow">
       <h1 class="page-title">Settings</h1>
+
+      <DevicesSection />
 
       <section class="list-group">
         <h2 class="section-title">Brewing</h2>
@@ -60,6 +95,49 @@ export function SettingsScreen() {
           </div>
         </div>
         <p class="list-footer">100 s: about halfway up. 30 s: 2–4 cm of water above the grounds.</p>
+      </section>
+
+      <section class="list-group">
+        <h2 class="section-title">Water tank</h2>
+        <div class="list">
+          <div class="list-row">
+            <span>
+              <span class="label">Full tank</span>
+              <div class="hint num">
+                {levelToMl(p.tankFullMm)} ml
+                {waterLevels.value ? ` · now ${levelToMl(waterLevels.value.currentLevel)} ml` : ''}
+              </div>
+            </span>
+            <span class="row">
+              <button
+                class="btn"
+                disabled={!waterLevels.value}
+                onClick={() => waterLevels.value && set('tankFullMm', Math.round(waterLevels.value.currentLevel))}
+              >
+                Set to now
+              </button>
+              <button class="btn plain" disabled={p.tankFullMm === DEFAULT_FULL_MM} onClick={() => set('tankFullMm', DEFAULT_FULL_MM)}>
+                Reset
+              </button>
+            </span>
+          </div>
+          <div class="list-row">
+            <span class="label">Stop a brew without enough water</span>
+            <Segmented<'on' | 'off'>
+              label="Stop a brew without enough water"
+              value={p.stopWhenLowWater ? 'on' : 'off'}
+              options={[
+                { value: 'off', label: 'Off' },
+                { value: 'on', label: 'On' },
+              ]}
+              onChange={(v) => set('stopWhenLowWater', v === 'on')}
+            />
+          </div>
+        </div>
+        <p class="list-footer">
+          Fill the tank to the top, wait half a minute for the reading to settle, then tap Set to now. With stopping on, a Filter3 brew that the tank can't finish is stopped
+          as soon as COFFEE starts it.
+        </p>
       </section>
 
       <section class="list-group">
@@ -116,48 +194,7 @@ export function SettingsScreen() {
 
       <BeanconquerorSection />
 
-      <section class="list-group">
-        <h2 class="section-title">Water tank</h2>
-        <div class="list">
-          <div class="list-row">
-            <span>
-              <span class="label">Full tank</span>
-              <div class="hint num">
-                {levelToMl(p.tankFullMm)} ml
-                {waterLevels.value ? ` · now ${levelToMl(waterLevels.value.currentLevel)} ml` : ''}
-              </div>
-            </span>
-            <span class="row">
-              <button
-                class="btn"
-                disabled={!waterLevels.value}
-                onClick={() => waterLevels.value && set('tankFullMm', Math.round(waterLevels.value.currentLevel))}
-              >
-                Set to now
-              </button>
-              <button class="btn plain" disabled={p.tankFullMm === DEFAULT_FULL_MM} onClick={() => set('tankFullMm', DEFAULT_FULL_MM)}>
-                Reset
-              </button>
-            </span>
-          </div>
-          <div class="list-row">
-            <span class="label">Stop a brew without enough water</span>
-            <Segmented<'on' | 'off'>
-              label="Stop a brew without enough water"
-              value={p.stopWhenLowWater ? 'on' : 'off'}
-              options={[
-                { value: 'off', label: 'Off' },
-                { value: 'on', label: 'On' },
-              ]}
-              onChange={(v) => set('stopWhenLowWater', v === 'on')}
-            />
-          </div>
-        </div>
-        <p class="list-footer">
-          Fill the tank to the top, wait half a minute for the reading to settle, then tap Set to now. With stopping on, a Filter3 brew that the tank can't finish is stopped
-          as soon as COFFEE starts it.
-        </p>
-      </section>
+      <PluginsSection />
 
       <section class="list-group">
         <h2 class="section-title">Appearance</h2>
@@ -178,9 +215,11 @@ export function SettingsScreen() {
         </div>
       </section>
 
+      {wf && isFilter3(wf.profile) ? <ProfileSettings profile={wf.profile} /> : null}
+
       {!servedByDecaid() ? <GatewaySettings /> : null}
 
-      {wf && isFilter3(wf.profile) ? <ProfileSettings profile={wf.profile} /> : null}
+      <DecaidSection />
     </div>
   );
 }
@@ -322,6 +361,139 @@ function BeanconquerorSection() {
       <p class="list-footer">
         The iPhone Shortcut sends Beanconqueror's backup here when you close the app. Brews from the last 30 days get
         their coffee, grind, dose, cup weight and TDS; values entered here are never replaced.
+      </p>
+    </section>
+  );
+}
+
+const STATUS_TEXT: Record<DeviceStatus, string> = {
+  connected: 'Connected',
+  connecting: 'Connecting…',
+  disconnecting: 'Disconnecting…',
+  nearby: 'Nearby',
+  remembered: 'Not nearby',
+};
+
+function DevicesSection() {
+  const api = client.value;
+  const busy = deviceBusy.value;
+  const rows = scaleRows(deviceList.value, preferredScaleId.value);
+  const machine = machineRow(deviceList.value);
+  const battery = scale.value?.battery ?? null;
+  const looking = scanning.value || busy === 'scan';
+
+  return (
+    <section class="list-group" id="settings-devices">
+      <h2 class="section-title">Scale & machine</h2>
+      <div class="list">
+        {machine ? (
+          <div class="list-row">
+            <span>
+              <span class="label">{machine.name}</span>
+              <div class="hint">Machine · {STATUS_TEXT[machine.status]}</div>
+            </span>
+            {machine.status === 'connected' || machine.status === 'connecting' ? null : (
+              <button class="btn" disabled={busy != null} onClick={() => void reconnectMachine(api)}>
+                Reconnect
+              </button>
+            )}
+          </div>
+        ) : null}
+        {rows.map((row) => (
+          <div class="list-row" key={row.id}>
+            <span>
+              <span class="label">{row.name}</span>
+              {row.preferred ? <span class="badge">Preferred</span> : null}
+              {row.auxiliary ? <span class="badge">Helper</span> : null}
+              <div class="hint num">
+                Scale · {STATUS_TEXT[row.status]}
+                {row.status === 'connected' && !row.auxiliary && battery != null ? ` · ${battery}%` : ''}
+              </div>
+            </span>
+            <span class="row">
+              {row.canForget ? (
+                <button class="btn" disabled={busy != null} onClick={() => void forgetScale(api, row.id)}>
+                  Forget
+                </button>
+              ) : null}
+              {row.canDisconnect ? (
+                <button class="btn" disabled={busy != null} onClick={() => void disconnectScale(api, row.id)}>
+                  {busy === row.id ? 'Disconnecting…' : 'Disconnect'}
+                </button>
+              ) : null}
+              {row.canConnect ? (
+                <button class="btn primary" disabled={busy != null} onClick={() => void connectScale(api, row.id)}>
+                  {busy === row.id ? 'Connecting…' : 'Connect'}
+                </button>
+              ) : null}
+            </span>
+          </div>
+        ))}
+        <div class="list-row">
+          <span class="hint">{looking ? 'Looking for scales…' : rows.length === 0 ? 'No scales found yet' : ''}</span>
+          <button class="btn" disabled={looking || busy != null} onClick={() => void scanForScales(api)}>
+            {looking ? 'Scanning…' : 'Scan'}
+          </button>
+        </div>
+      </div>
+      {deviceNote.value ? (
+        <p class="list-footer bad-text" role="alert">
+          {deviceNote.value}
+        </p>
+      ) : null}
+      <p class="list-footer">
+        Wake the scale, tap Scan, then Connect. The scale you connect becomes the preferred scale, and Decaid reconnects
+        it automatically. To switch scales, disconnect the current one first.
+      </p>
+    </section>
+  );
+}
+
+function PluginsSection() {
+  const pages = pluginPageList.value;
+  if (pages.length === 0) return null;
+  const cal = calibration.value;
+  return (
+    <section class="list-group" id="settings-plugins">
+      <h2 class="section-title">Plugins</h2>
+      <div class="list">
+        {pages.map((page) => {
+          const isCalibration = page.id === CALIBRATION_PLUGIN;
+          return (
+            <div class="list-row" key={page.id}>
+              <span>
+                <span class="label">{page.name}</span>
+                {isCalibration && cal ? <div class="hint num">{cal.text}</div> : null}
+              </span>
+              <button class="btn" onClick={() => (isCalibration ? showCalibration() : showPlugin(page.id, page.name))}>
+                Open
+              </button>
+            </div>
+          );
+        })}
+      </div>
+      <p class="list-footer">Plugin pages open over the skin. Flow calibration closes when a brew or rinse starts.</p>
+    </section>
+  );
+}
+
+function DecaidSection() {
+  const exit = window.decentApp?.exitToDashboard;
+  if (!exit) return null;
+  return (
+    <section class="list-group">
+      <h2 class="section-title">Decaid</h2>
+      <div class="list">
+        <div class="list-row">
+          <span class="label">Decaid settings</span>
+          <button class="btn" onClick={() => exit()}>
+            Open
+          </button>
+        </div>
+      </div>
+      <p class="list-footer">
+        Goes to Decaid's own dashboard for everything Filter3 doesn't cover: calibration, maintenance, firmware, uploads
+        and plugin settings. Open Filter3 from the dashboard to come back.
       </p>
     </section>
   );

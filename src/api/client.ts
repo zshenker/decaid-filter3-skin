@@ -10,6 +10,8 @@ import type {
   Workflow,
 } from './types';
 import type { Gateway } from './gateway';
+import type { ConnectResult, DeviceInfo } from '../domain/devices';
+import type { PluginInfo } from '../domain/plugins';
 
 export class ApiError extends Error {
   readonly status: number;
@@ -139,6 +141,58 @@ export class DecaidClient {
       { method: 'POST', body: JSON.stringify({ commandId, params: {} }) },
       30000,
     );
+  }
+
+  devices(): Promise<DeviceInfo[]> {
+    return this.request('/api/v1/devices');
+  }
+
+  scanDevices(connect: boolean): Promise<unknown> {
+    return this.send('POST', `/api/v1/devices/scan?connect=${connect}&quick=true`);
+  }
+
+  async connectDevice(deviceId: string): Promise<ConnectResult> {
+    try {
+      return await this.request<ConnectResult>(
+        '/api/v1/devices/connect',
+        { method: 'PUT', body: JSON.stringify({ deviceId }) },
+        45000,
+      );
+    } catch (error) {
+      if (error instanceof ApiError) {
+        try {
+          const body = JSON.parse(error.body) as Partial<ConnectResult>;
+          if (typeof body.outcome === 'string') return body as ConnectResult;
+        } catch {
+          return { outcome: 'failed', error: error.body || error.message };
+        }
+      }
+      throw error;
+    }
+  }
+
+  disconnectDevice(deviceId: string): Promise<unknown> {
+    return this.send('PUT', '/api/v1/devices/disconnect', { deviceId });
+  }
+
+  forgetDevice(deviceId: string): Promise<unknown> {
+    return this.send('PUT', '/api/v1/devices/forget', { deviceId });
+  }
+
+  settings(): Promise<{ preferredScaleId?: string | null; preferredMachineId?: string | null }> {
+    return this.request('/api/v1/settings');
+  }
+
+  updateSettings(patch: { preferredScaleId?: string | null }): Promise<unknown> {
+    return this.send('POST', '/api/v1/settings', patch);
+  }
+
+  plugins(): Promise<PluginInfo[]> {
+    return this.request('/api/v1/plugins');
+  }
+
+  pluginSkin(id: string): Promise<unknown> {
+    return this.request(`/api/v1/plugins/${encodeURIComponent(id)}/skin`);
   }
 
   async storeGet<T>(key: string): Promise<T | null> {

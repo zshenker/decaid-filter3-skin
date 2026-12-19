@@ -1,5 +1,7 @@
 import { batch, computed, signal } from '@preact/signals';
 import { COFFEES_KEY } from '../domain/bcsync';
+import type { DevicesState } from '../domain/devices';
+import { loadDevices, onDevicesState } from './devices';
 import { DecaidClient } from '../api/client';
 import { gatewayFor, resolveGatewayHost } from '../api/gateway';
 import { openSocket, type SocketHandle } from '../api/socket';
@@ -176,6 +178,7 @@ export async function start(): Promise<void> {
   stop();
   const api = client.value;
   const ws = api.gateway.ws;
+  void loadDevices(api);
   sockets = [
     openSocket<MachineSnapshot>({
       url: `${ws}/ws/v1/machine/snapshot`,
@@ -204,6 +207,7 @@ export async function start(): Promise<void> {
       },
     }),
     openSocket<ShotStateEvent>({ url: `${ws}/ws/v1/machine/shotState`, onMessage: onShotEvent }),
+    openSocket<DevicesState>({ url: `${ws}/ws/v1/devices`, onMessage: onDevicesState }),
     openSocket<WaterLevels>({ url: `${ws}/ws/v1/machine/waterLevels`, onMessage: onWaterLevels }),
     openSocket<{ event: string; data?: { workflow?: Workflow } }>({
       url: `${ws}/ws/v1/app/events`,

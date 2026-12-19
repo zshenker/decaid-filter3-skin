@@ -100,8 +100,11 @@ the brew was on target. A target below 40° is dropped. Tank percentage (in 5 %
 steps, from the median of the last 30 s of level readings: the sensor swings
 by about ±2.5 mm, ±80 ml, even at rest), adding
 "Refill", "Too low for a brew" or "1 brew left" only when it matters. The
-scale's battery ("Scale 85%") whenever the scale reports one, amber at 20 % or
-below.
+scale ("Scale 85%" with its battery when it reports one, amber at 20 % or
+below; "No scale" when none is connected), which opens Settings at the scale.
+The flow calibration line from the Auto Flow Calibration plugin's `skin`
+endpoint ("Cal M×0.920", "Cal —"), refreshed by its `changed` socket, which
+opens the plugin's page.
 
 ### Screensaver and brightness
 
@@ -269,19 +272,40 @@ drain against the set flow, peak pressure, and the same review form with Save.
 
 ### Settings
 
+Ordered by how often each is needed while brewing filter coffee.
+
+- Scale & machine: the machine's connection (Reconnect when it is not
+  connected), then the scales Decaid knows: connected first, then the
+  preferred one, nearby ones and remembered ones that are not nearby, with
+  Connect, Disconnect and Forget, and Scan (discovery only). Connecting a scale
+  as the primary scale saves it as `preferredScaleId`, so Decaid reconnects it
+  on its own; forgetting the preferred scale clears it. The list follows
+  `ws /ws/v1/devices`.
 - Brewing: grinder, grind step (0.1, 0.5, 1), slurry check (Off by default,
   30 s, 100 s).
-- Rinse: amount, and temperature: Filter3's starting temperature (default) or a
-  set one.
 - Water tank: "Full tank" with the tank's current volume, "Set to now" (from
   the smoothed level) and Reset, so the percentage matches the actual tank, and "Stop a brew without enough water" (on by
   default).
+- Rinse: amount, and temperature: Filter3's starting temperature (default) or a
+  set one.
+- Beanconqueror: the last sync.
+- Plugins: every loaded plugin with an HTTP `ui` endpoint, Auto Flow
+  Calibration first. A page opens over the skin in an iframe at
+  `/api/v1/plugins/{id}/ui?embed=1&theme=light|dark`. The skin listens for the
+  page's `streamline:size`, `streamline:close` and `streamline:ready` messages
+  (only from that frame and the API origin). A page that asks to fit (the
+  calibration page's `fit: true`) is shown at its own size without a skin
+  header; others get a header with Close. Tapping outside or Escape closes
+  either, and the calibration page also closes when a brew or rinse starts.
 - Appearance: System, Light, Dark.
-- Connection, only when the page is opened outside Decaid.
-- Profile, last: Stop at weight (writes `context.targetYield` and the
+- Profile: Stop at weight (writes `context.targetYield` and the
   profile's `target_weight` together), then a table of step time, flow and
   temperature, with "Ends 4:35 · 313 ml" below. Edits show a sticky Revert /
   Save bar.
+- Connection, only when the page is opened outside Decaid.
+- Decaid settings, only inside the Decaid app: `window.decentApp.exitToDashboard()`
+  for everything the skin does not copy (calibration of sensors, maintenance,
+  firmware, uploads, plugin settings).
 
 Deferred: a list-detail History layout for desktop, and keyboard shortcuts
 (such as T to tare).
@@ -517,6 +541,10 @@ Filter3.
 | Beans, grinders | `/api/v1/beans`, `/api/v1/grinders` |
 | Skin state | `/api/v1/store/filter3-skin/*` (survives a change of skin origin) |
 | Water level | `ws /ws/v1/machine/waterLevels` |
+| Scales and machine | `ws /ws/v1/devices`, `GET /api/v1/devices`, `POST /api/v1/devices/scan`, `PUT /api/v1/devices/{connect,disconnect,forget}` |
+| Preferred scale | `GET/POST /api/v1/settings` (`preferredScaleId`) |
+| Plugin pages | `GET /api/v1/plugins`, `/api/v1/plugins/{id}/ui` |
+| Flow calibration line | `GET /api/v1/plugins/auto-flow-cal.reaplugin/skin`, `ws /ws/v1/plugins/auto-flow-cal.reaplugin/changed` |
 
 The gateway is the page's host on port 8080 when Decaid serves the skin. In a
 browser it comes from `?gateway=host:port`, then from Settings.

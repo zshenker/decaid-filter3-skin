@@ -2,8 +2,9 @@
 import { temperatureReading } from '../../domain/machine';
 import { tankLabel } from '../../domain/water';
 import { apiOnline, machine, machineMode, readyInS, scale, scaleConnected, tank } from '../../state/store';
-import { readyText } from '../format';
-import { fixed } from '../format';
+import { calibration, showCalibration } from '../../state/plugins';
+import { fixed, readyText } from '../format';
+import { showSettings } from '../nav';
 
 const MODE_CHIP: Partial<Record<string, { text: string; tone: '' | 'warn' | 'bad' }>> = {
   offline: { text: 'Not connected', tone: 'bad' },
@@ -23,6 +24,7 @@ export function StatusBar() {
   const modeChip = MODE_CHIP[mode];
   const temp = snap ? temperatureReading(snap) : null;
   const battery = scale.value?.battery ?? null;
+  const cal = calibration.value;
   const tankTone = !w ? '' : w.severity === 'empty' ? 'bad' : w.brewsLeft <= 1 ? 'warn' : '';
 
   return (
@@ -44,11 +46,25 @@ export function StatusBar() {
           {tankLabel(w)}
         </span>
       ) : null}
-      {apiOnline.value && !scaleConnected.value ? <span class="chip bad">No scale</span> : null}
-      {scaleConnected.value && battery != null ? (
-        <span class={`chip num ${battery <= LOW_BATTERY ? 'warn' : ''}`} title="Scale battery">
-          Scale {battery}%
-        </span>
+      {apiOnline.value && !scaleConnected.value ? (
+        <button type="button" class="chip bad" title="Connect a scale" onClick={() => showSettings('devices')}>
+          No scale
+        </button>
+      ) : null}
+      {scaleConnected.value ? (
+        <button
+          type="button"
+          class={`chip num ${battery != null && battery <= LOW_BATTERY ? 'warn' : ''}`}
+          title="Scale settings"
+          onClick={() => showSettings('devices')}
+        >
+          {battery != null ? `Scale ${battery}%` : 'Scale'}
+        </button>
+      ) : null}
+      {apiOnline.value && cal ? (
+        <button type="button" class="chip num" title={cal.title} onClick={showCalibration}>
+          {cal.text.startsWith('Cal') ? cal.text : `Cal ${cal.text}`}
+        </button>
       ) : null}
     </div>
   );

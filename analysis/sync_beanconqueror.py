@@ -11,7 +11,7 @@ Steps:
   2. Download Filter3 brews that are new since the last run (GET only).
   3. Match Decaid brews to Beanconqueror brews (bc_load, shot_features, match).
   4. Import the matched readings (see import_beanconqueror.py).
-  5. Write the open bags (not finished, not in the freezer, most recently used
+  5. Write the open bags (not finished, not in the freezer, newest added
      first) to the skin's store key "coffees", so the coffee picker offers them,
      with the names of archived coffees, which the picker leaves out.
 
@@ -102,16 +102,6 @@ def archived_coffees(export_dir):
 
 def open_bags(export_dir):
     doc = json.loads((export_dir / "Beanconqueror.json").read_text())
-    brews = list(doc.get("BREWS") or [])
-    for extra in sorted(export_dir.glob("Beanconqueror_Brews_*.json")):
-        brews += json.loads(extra.read_text())
-    last_used = {}
-    for brew in brews:
-        bean = brew.get("bean")
-        ts = (brew.get("config") or {}).get("unix_timestamp") or 0
-        if bean and ts > last_used.get(bean, 0):
-            last_used[bean] = ts
-
     bags = []
     for bean in doc.get("BEANS") or []:
         name = clean_name(bean.get("name"))
@@ -124,7 +114,7 @@ def open_bags(export_dir):
                 "name": name,
                 "roaster": clean_name(bean.get("roaster")) or None,
                 "roastDate": datetime.fromtimestamp(roast_ts, timezone.utc).date().isoformat() if roast_ts else None,
-                "_order": (last_used.get(config.get("uuid"), 0), config.get("unix_timestamp") or 0),
+                "_order": config.get("unix_timestamp") or 0,
             }
         )
     bags.sort(key=lambda b: b["_order"], reverse=True)

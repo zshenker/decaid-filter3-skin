@@ -376,7 +376,7 @@ Past brews were given their Beanconqueror coffee, grind, dose, cup weight,
 TDS and EY with `analysis/import_beanconqueror.py`, so the model starts with
 history. New brews are synced on the tablet: an iPhone Shortcut posts Beanconqueror's
 automatic backup zip (base64, about 150 KB) to the store key `bc-inbox` when
-Beanconqueror closes, and the skin running in the tablet's WebView processes
+Beanconqueror closes, and the skin running in the tablet's WebView, checking every 5 s, processes
 it (`src/domain/bcsync.ts`). It is a port of the Python pipeline (`bc_load`,
 `match`, `import_beanconqueror`): `test/bc-parity.test.ts` checks that it pairs
 exactly the same brews as `match.py` across the whole private history and
@@ -390,14 +390,15 @@ hash) is only noted as checked, and the result goes to `bc-sync` for Settings.
 `analysis/sync_beanconqueror.py` does the same from a computer. Both only fill
 empty fields on brews recorded through the skin, and write the open bags and
 the names of archived coffees (finished or frozen, with no open bag of the
-same name) to the skin store key `coffees`. The coffee picker lists the
-current coffee, the five most recent coffees from brew history, the open
-bags, and then the older history, up to 12 names, compared without regard to
-case or spacing; archived names are left out unless one is the current
-coffee. A `bc-sync` status without `format: 2` was written before archived
-names were saved, so the next send of the same backup is read again. Copies
-of the skin that do not process the inbox poll `bc-sync` and reload the
-coffee list when `syncedAt` changes. Each imported brew carries `annotations.extras.beanconqueror` with
+same name) to the skin store key `coffees`, open bags newest added first. When there are
+open bags, the coffee picker lists the current coffee and the open bags, up
+to 12 names, compared without regard to case or spacing. With none, it lists
+the current coffee, the five most recent coffees from brew history, names
+typed on the tablet, and then the older history, leaving out archived names
+other than the current coffee. A `bc-sync` status without `format: 3` was
+written before this list was saved, so the next send of the same backup is
+read again. Copies of the skin that do not process the inbox poll `bc-sync`
+and reload the coffee list when `syncedAt` changes. Each imported brew carries `annotations.extras.beanconqueror` with
 the source brew id. The script backs up each record before writing and can
 restore it with `--restore`.
 

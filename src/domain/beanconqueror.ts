@@ -157,8 +157,7 @@ export function parseExport(files: BcFiles): BcExport {
     });
   }
   brews.sort((a, b) => a.ts - b.ts);
-  const bags = openBags(doc, rawBrews);
-  return { brews, bags, archived: archivedCoffees(doc) };
+  return { brews, bags: openBags(doc), archived: archivedCoffees(doc) };
 }
 
 function isOpen(bean: Json): boolean {
@@ -180,14 +179,8 @@ export function archivedCoffees(doc: Json): string[] {
   return result;
 }
 
-export function openBags(doc: Json, rawBrews: Json[]): BcBag[] {
-  const lastUsed = new Map<string, number>();
-  for (const brew of rawBrews) {
-    const bean = String(brew.bean ?? '');
-    const ts = timestampOf(brew);
-    if (bean && ts > (lastUsed.get(bean) ?? 0)) lastUsed.set(bean, ts);
-  }
-  const bags: (BcBag & { order: [number, number] })[] = [];
+export function openBags(doc: Json): BcBag[] {
+  const bags: (BcBag & { order: number })[] = [];
   for (const bean of (doc.BEANS as Json[] | undefined) ?? []) {
     const name = cleanName(bean.name);
     if (!name || !isOpen(bean)) continue;
@@ -195,10 +188,10 @@ export function openBags(doc: Json, rawBrews: Json[]): BcBag[] {
       name,
       roaster: cleanName(bean.roaster) || null,
       roastDate: utcDate(parseDate(bean.roastingDate)),
-      order: [lastUsed.get(uuidOf(bean)) ?? 0, timestampOf(bean)],
+      order: timestampOf(bean),
     });
   }
-  bags.sort((a, b) => b.order[0] - a.order[0] || b.order[1] - a.order[1]);
+  bags.sort((a, b) => b.order - a.order);
   const seen = new Set<string>();
   const result: BcBag[] = [];
   for (const bag of bags) {

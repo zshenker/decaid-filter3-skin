@@ -317,35 +317,21 @@ describe('coffee names', () => {
     expect(sameCoffee('', '')).toBe(true);
   });
 
-  it('offers the current coffee, recent ones, then open bags', () => {
-    const history = ['H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'H7'];
-    expect(coffeeOptions('Now', history, ['h1', 'Bag'], ['Typed'])).toEqual([
-      'Now',
-      'H1',
-      'H2',
-      'H3',
-      'H4',
-      'H5',
-      'Bag',
-      'Typed',
-      'H6',
-      'H7',
-    ]);
+  it('offers only the current coffee and the open bags when Beanconqueror lists some', () => {
+    const history = ['Old', 'Open', 'Typed elsewhere'];
+    expect(coffeeOptions('Old', history, ['New bag', 'open'], ['Typed'], ['Old'])).toEqual(['Old', 'New bag', 'open']);
+    expect(coffeeOptions('', history, ['New bag', 'Open'], ['Typed'])).toEqual(['New bag', 'Open']);
   });
 
-  it('leaves out coffees Beanconqueror has archived, unless one is chosen', () => {
-    const history = ['Old', 'Open', 'Typed elsewhere', 'Older'];
-    expect(coffeeOptions('old', history, ['Open', 'New bag'], ['older'], ['OLD', 'Older'])).toEqual([
-      'old',
-      'Open',
-      'Typed elsewhere',
-      'New bag',
-    ]);
-    expect(coffeeOptions('', history, ['Open', 'New bag'], [], ['Old', 'Older'])).toEqual([
-      'Open',
-      'Typed elsewhere',
-      'New bag',
-    ]);
+  it('offers the current coffee, recent ones, then typed ones without Beanconqueror bags', () => {
+    const history = ['H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'H7'];
+    expect(coffeeOptions('Now', history, [], ['Typed'])).toEqual(['Now', 'H1', 'H2', 'H3', 'H4', 'H5', 'Typed', 'H6', 'H7']);
+  });
+
+  it('leaves out archived coffees from history, unless one is chosen', () => {
+    const history = ['Old', 'Kept', 'Older'];
+    expect(coffeeOptions('old', history, [], ['older'], ['OLD', 'Older'])).toEqual(['old', 'Kept']);
+    expect(coffeeOptions('', history, [], [], ['Old', 'Older'])).toEqual(['Kept']);
   });
 
   it('lists recent coffees once each, newest first', () => {

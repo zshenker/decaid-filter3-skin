@@ -33,11 +33,12 @@ export function coffeeOptions(
   typed: string[],
   archived: string[] = [],
 ): string[] {
+  if (openBags.length > 0) return distinctCoffees([current, ...openBags], MAX_OPTIONS);
   const gone = new Set(archived.map(coffeeKey));
   const keep = (name: string) => !gone.has(coffeeKey(name));
   const recent = history.filter(keep);
   return distinctCoffees(
-    [current, ...recent.slice(0, RECENT_FIRST), ...openBags, ...typed.filter(keep), ...recent.slice(RECENT_FIRST)],
+    [current, ...recent.slice(0, RECENT_FIRST), ...typed.filter(keep), ...recent.slice(RECENT_FIRST)],
     MAX_OPTIONS,
   );
 }

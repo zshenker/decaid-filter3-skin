@@ -112,7 +112,7 @@ describe('Beanconqueror export', () => {
     expect(() => unzipExport(bytes)).toThrow(/Beanconqueror.json/);
   });
 
-  it('lists open bags, most recently used first, without finished or frozen bags', () => {
+  it('lists open bags, newest added first, without finished or frozen bags', () => {
     const beans = [
       { config: { uuid: 'b2', unix_timestamp: NOW_S - 5 * DAY }, name: 'Finished', finished: true },
       { config: { uuid: 'b3', unix_timestamp: NOW_S - 5 * DAY }, name: 'Frozen', frozenDate: '2026-12-01T00:00:00Z' },
@@ -126,8 +126,8 @@ describe('Beanconqueror export', () => {
     ];
     const doc = exportDoc([bcBrew('a', NOW_S - 100)], beans);
     const parsed = parseExport(unzipExport(base64ToBytes(zipBase64(doc))));
-    expect(parsed.bags.map((b) => b.name)).toEqual(['House Blend', 'Thawed']);
-    expect(parsed.bags[0]).toEqual({ name: 'House Blend', roaster: 'Sey', roastDate: '2026-11-20' });
+    expect(parsed.bags.map((b) => b.name)).toEqual(['house blend', 'Thawed']);
+    expect(parsed.bags[0]).toEqual({ name: 'house blend', roaster: null, roastDate: null });
     expect(parsed.archived).toEqual(['Finished', 'Frozen']);
   });
 

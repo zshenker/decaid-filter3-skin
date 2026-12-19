@@ -80,7 +80,7 @@ Beanconqueror has no API, but it rewrites a full backup zip whenever its data ch
 that backup straight to Decaid on the tablet each time Beanconqueror is closed, and the skin on the tablet does the
 rest. No other computer is involved.
 
-**On the tablet (the skin, automatically).** About once a minute the skin checks Decaid's store key
+**On the tablet (the skin, automatically).** Every 5 seconds the skin checks Decaid's store key
 `filter3-skin/bc-inbox`. When a backup is there, it:
 
 - skips it if it is identical to the last one it processed (Settings shows when it last checked);
@@ -88,13 +88,14 @@ rest. No other computer is involved.
   by time and cup weight, the same way the analysis scripts do;
 - fills in coffee, roaster, grinder, grind, dose, cup weight, TDS and EY. On brews recorded through the skin it only
   fills fields that are still empty, so nothing entered on the tablet is replaced;
-- updates the coffee picker's open bags (not finished, not frozen) and leaves out coffees Beanconqueror has
-  archived, keeping only the one chosen for the current brew;
+- updates the coffee picker: it lists the open bags (not finished, not frozen), newest added first, and the coffee
+  chosen for the current brew. Coffees from brew history are offered only when Beanconqueror has no open bags, and
+  then without the ones it has archived;
 - keeps a copy of each brew's previous values in `filter3-skin/bc-import-backup`, and the result in
   `filter3-skin/bc-sync`.
 
 Only the copy of the skin running on the tablet processes the inbox, and never during a brew or rinse. Other copies
-reload the coffee list within a minute of a sync.
+reload the coffee list within seconds of a sync.
 
 **On the iPhone (once).** Build the shortcut on a Mac and AirDrop it to the iPhone:
 

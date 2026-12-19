@@ -22,7 +22,7 @@ import {
   session,
 } from './store';
 
-const POLL_MS = 60_000;
+const POLL_MS = 5_000;
 const FIRST_CHECK_MS = 5_000;
 
 export const bcSync = signal<BcSyncStatus | null>(null);

@@ -13,7 +13,8 @@ Steps:
   4. Import the matched readings (see import_beanconqueror.py).
   5. Write the open bags (not finished, not in the freezer, newest added
      first) to the skin's store key "coffees", so the coffee picker offers them,
-     with the names of archived coffees, which the picker leaves out.
+     with the names of archived coffees, which the picker leaves out, and the
+     frozen beans it offers for a single brew.
 
 Without --apply, nothing is written to Decaid: steps 4 and 5 report what they
 would do.
@@ -100,6 +101,34 @@ def archived_coffees(export_dir):
     return result
 
 
+def frozen_bags(export_dir):
+    beans = json.loads((export_dir / "Beanconqueror.json").read_text()).get("BEANS") or []
+    bags = []
+    for bean in beans:
+        name = clean_name(bean.get("name"))
+        if not name or bean.get("finished") or not bean.get("frozenDate") or bean.get("unfrozenDate"):
+            continue
+        roast_ts = parse_date(bean.get("roastingDate"))
+        frozen_ts = parse_date(bean.get("frozenDate"))
+        bags.append(
+            {
+                "name": name,
+                "roaster": clean_name(bean.get("roaster")) or None,
+                "roastDate": datetime.fromtimestamp(roast_ts, timezone.utc).date().isoformat() if roast_ts else None,
+                "frozenDate": datetime.fromtimestamp(frozen_ts, timezone.utc).date().isoformat() if frozen_ts else None,
+            }
+        )
+    bags.sort(key=lambda b: b["name"])
+    bags.sort(key=lambda b: b["frozenDate"] or "", reverse=True)
+    seen, result = set(), []
+    for bag in bags:
+        if bag["name"].lower() in seen:
+            continue
+        seen.add(bag["name"].lower())
+        result.append(bag)
+    return result
+
+
 def open_bags(export_dir):
     doc = json.loads((export_dir / "Beanconqueror.json").read_text())
     bags = []
@@ -157,6 +186,7 @@ def main(argv):
             "updatedAt": datetime.now(timezone.utc).isoformat(timespec="seconds"),
             "coffees": bags,
             "archived": archived_coffees(export_dir),
+            "frozen": frozen_bags(export_dir),
         }
         request(host, "POST", f"/api/v1/store/filter3-skin/{STORE_KEY}", body)
         print("   Written to the skin's coffee list.")

@@ -42,3 +42,22 @@ export function coffeeOptions(
     MAX_OPTIONS,
   );
 }
+
+export interface BrewChoice {
+  coffeeName: string;
+  doseG: number;
+  grindSetting: string;
+}
+
+export interface OneOff {
+  coffeeName: string;
+  restore: BrewChoice;
+}
+
+export function startOneOff(pending: OneOff | undefined, current: BrewChoice, coffeeName: string): OneOff {
+  return { coffeeName: cleanCoffeeName(coffeeName), restore: pending?.restore ?? current };
+}
+
+export function restoreAfterBrew(pending: OneOff | undefined, brewCoffee: string | null | undefined): BrewChoice | null {
+  return pending && sameCoffee(pending.coffeeName, brewCoffee) ? pending.restore : null;
+}

@@ -22,7 +22,7 @@ import {
   alreadySynced,
   SYNC_FORMAT,
 } from '../src/domain/bcsync';
-import { bcSyncLine } from '../src/ui/format';
+import { bcSyncLine, frozenBagLine } from '../src/ui/format';
 
 const DAY = 86400;
 const NOW = new Date('2026-12-14T20:00:00Z');
@@ -129,6 +129,20 @@ describe('Beanconqueror export', () => {
     expect(parsed.bags.map((b) => b.name)).toEqual(['house blend', 'Thawed']);
     expect(parsed.bags[0]).toEqual({ name: 'house blend', roaster: null, roastDate: null });
     expect(parsed.archived).toEqual(['Finished', 'Frozen']);
+  });
+
+  it('lists frozen beans, most recently frozen first, without thawed or finished ones', () => {
+    const beans = [
+      { config: { uuid: 'f1', unix_timestamp: NOW_S }, name: 'Lot B', roaster: 'Sey', frozenDate: '2026-10-01T00:00:00Z', roastingDate: '2026-09-20T00:00:00.000Z' },
+      { config: { uuid: 'f2', unix_timestamp: NOW_S }, name: 'Lot A', frozenDate: '2026-10-01T00:00:00Z' },
+      { config: { uuid: 'f3', unix_timestamp: NOW_S }, name: 'Newer', frozenDate: '2026-11-01T00:00:00Z' },
+      { config: { uuid: 'f4', unix_timestamp: NOW_S }, name: 'lot a', frozenDate: '2026-09-01T00:00:00Z' },
+      { config: { uuid: 'f5', unix_timestamp: NOW_S }, name: 'Thawed', frozenDate: '2026-10-01T00:00:00Z', unfrozenDate: '2026-10-05T00:00:00Z' },
+      { config: { uuid: 'f6', unix_timestamp: NOW_S }, name: 'Used up', frozenDate: '2026-10-01T00:00:00Z', finished: true },
+    ];
+    const parsed = parseExport(unzipExport(base64ToBytes(zipBase64(exportDoc([], beans)))));
+    expect(parsed.frozen.map((b) => b.name)).toEqual(['Newer', 'Lot A', 'Lot B']);
+    expect(parsed.frozen[2]).toEqual({ name: 'Lot B', roaster: 'Sey', roastDate: '2026-09-20', frozenDate: '2026-10-01' });
   });
 
   it('does not call a coffee archived while another bag of it is open', () => {
@@ -309,7 +323,7 @@ describe('syncing a backup sent to the tablet', () => {
       workflow: { context: { coffeeRoaster: 'Sey', targetDoseWeight: 22 } },
     });
     expect((store.get(BC_BACKUP_KEY) as ShotSnapshot[]).map((s) => s.id)).toEqual(['skin']);
-    expect(store.get(COFFEES_KEY)).toMatchObject({ coffees: [{ name: 'House Blend', roaster: 'Sey' }], archived: [] });
+    expect(store.get(COFFEES_KEY)).toMatchObject({ coffees: [{ name: 'House Blend', roaster: 'Sey' }], archived: [], frozen: [] });
   });
 
   it('weighs a brew from its record when the skin did not record it', async () => {
@@ -377,5 +391,17 @@ describe('repeat sends', () => {
 
   it('reads the same backup again when it was read before archived coffees were saved', () => {
     expect(alreadySynced(status, 'abc-1')).toBe(false);
+  });
+});
+
+describe('frozen bean list', () => {
+  it('describes a frozen bean by roaster, roast date and freezing date', () => {
+    const line = frozenBagLine({ roaster: 'Sey', roastDate: '2026-09-20', frozenDate: '2026-10-01' });
+    const parts = line.split(' · ');
+    expect(parts).toHaveLength(3);
+    expect(parts[0]).toBe('Sey');
+    expect(parts[1]).toMatch(/^Roasted .*20/);
+    expect(parts[2]).toMatch(/^Frozen .*1/);
+    expect(frozenBagLine({ roaster: null, roastDate: null, frozenDate: null })).toBe('');
   });
 });

@@ -4,6 +4,7 @@ import { dispensedMl, projectStop, type Sample } from '../../domain/metrics';
 import { phaseAt, stopConditionMismatch, withStopWeight } from '../../domain/profile';
 import { temperatureReading } from '../../domain/machine';
 import { isRinseWorkflow, RINSE_MAX_G, RINSE_MIN_G } from '../../domain/rinse';
+import { sameCoffee } from '../../domain/coffee';
 import type { ComponentChildren } from 'preact';
 import {
   brewInputs,
@@ -14,6 +15,7 @@ import {
   machine,
   machineInfo,
   machineMode,
+  memory,
   phases,
   prefs,
   retry,
@@ -32,6 +34,7 @@ import {
   tare,
   timeEnd,
   updateWorkflow,
+  chooseFrozenOnce,
   readyInS,
   wake,
   waterCheck,
@@ -412,12 +415,23 @@ export function BrewInputs() {
   const p = prefs.value;
   const grind = Number.parseFloat(inputs.grindSetting);
   const digits = p.grindStep < 1 ? 1 : 0;
+  const pending = memory.value.oneOff;
+  const oneOff = pending != null && sameCoffee(pending.coffeeName, inputs.coffeeName);
+  const backTo = oneOff ? pending.restore.coffeeName : inputs.coffeeName;
 
   return (
     <div class="list inset">
       <div class="list-row">
-        <span class="label">Coffee</span>
-        <CoffeePicker value={inputs.coffeeName} onChange={(name) => void setBrewInputs({ coffeeName: name })} />
+        <span>
+          <span class="label">Coffee</span>
+          {oneOff ? <div class="hint">Frozen · this brew only</div> : null}
+        </span>
+        <CoffeePicker
+          value={inputs.coffeeName}
+          onChange={(name) => void setBrewInputs({ coffeeName: name })}
+          onFrozen={(name) => void chooseFrozenOnce(name)}
+          frozenNote={`For the next brew only, then back to ${backTo || 'no coffee'}.`}
+        />
       </div>
       <div class="list-row">
         <span>
@@ -427,7 +441,7 @@ export function BrewInputs() {
         <Stepper
           label="dose"
           value={inputs.doseG}
-          step={0.5}
+          step={0.1}
           min={10}
           max={40}
           unit="g"

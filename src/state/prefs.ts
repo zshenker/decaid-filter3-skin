@@ -1,4 +1,5 @@
 import type { Advice, BeanState } from '../domain/advice';
+import type { OneOff } from '../domain/coffee';
 import { DEFAULT_RINSE, type RinseSettings } from '../domain/rinse';
 import { DEFAULT_FULL_MM } from '../domain/water';
 
@@ -43,6 +44,7 @@ export interface BrewMemory {
   coffeeRoaster?: string;
   recentCoffees?: string[];
   nextGrind?: NextGrind;
+  oneOff?: OneOff;
 }
 
 export interface NextGrind {

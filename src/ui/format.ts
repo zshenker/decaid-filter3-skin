@@ -19,6 +19,29 @@ export function dateTime(iso: string): string {
   return d.toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 }
 
+function shortDate(day: string): string {
+  return new Date(`${day}T00:00:00Z`).toLocaleDateString(undefined, {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    timeZone: 'UTC',
+  });
+}
+
+export function frozenBagLine(bag: {
+  roaster: string | null;
+  roastDate: string | null;
+  frozenDate: string | null;
+}): string {
+  return [
+    bag.roaster,
+    bag.roastDate ? `Roasted ${shortDate(bag.roastDate)}` : null,
+    bag.frozenDate ? `Frozen ${shortDate(bag.frozenDate)}` : null,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+}
+
 export function ratio(yieldG: number | null | undefined, doseG: number | null | undefined): string {
   if (!yieldG || !doseG) return '–';
   return `1:${(yieldG / doseG).toFixed(1)}`;

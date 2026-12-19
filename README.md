@@ -90,7 +90,9 @@ rest. No other computer is involved.
   fills fields that are still empty, so nothing entered on the tablet is replaced;
 - updates the coffee picker: it lists the open bags (not finished, not frozen), newest added first, and the coffee
   chosen for the current brew. Coffees from brew history are offered only when Beanconqueror has no open bags, and
-  then without the ones it has archived;
+  then without the ones it has archived. **Frozen…** at the bottom of the list opens the frozen beans (frozen, not
+  thawed, not finished) for a single brew: once that brew finishes, the brew screen goes back to the previous coffee,
+  dose and grind, and that coffee's grind advice is kept;
 - keeps a copy of each brew's previous values in `filter3-skin/bc-import-backup`, and the result in
   `filter3-skin/bc-sync`.
 

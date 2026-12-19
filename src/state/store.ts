@@ -16,7 +16,7 @@ import type {
   WorkflowContext,
 } from '../api/types';
 import type { SlurryCheck } from '../domain/advice';
-import { cleanCoffeeName, distinctCoffees } from '../domain/coffee';
+import { cleanCoffeeName, distinctCoffees, restoreAfterBrew, sameCoffee, startOneOff } from '../domain/coffee';
 import { isHeating, isValidGrind, pickGrind } from '../domain/machine';
 import {
   addSample,
@@ -60,11 +60,16 @@ export const lastError = signal<string | null>(null);
 export const recentCoffeeNames = signal<string[]>([]);
 export const openBags = signal<OpenBag[]>([]);
 export const archivedCoffees = signal<string[]>([]);
+export const frozenCoffees = signal<FrozenBag[]>([]);
 
 export interface OpenBag {
   name: string;
   roaster: string | null;
   roastDate: string | null;
+}
+
+export interface FrozenBag extends OpenBag {
+  frozenDate: string | null;
 }
 
 export interface BrewSession {
@@ -251,12 +256,13 @@ const RECENT_COFFEE_SHOTS = 60;
 
 export async function loadCoffees(): Promise<void> {
   const stored = await client.value
-    .storeGet<{ coffees?: OpenBag[]; archived?: string[] }>(COFFEES_KEY)
+    .storeGet<{ coffees?: OpenBag[]; archived?: string[]; frozen?: FrozenBag[] }>(COFFEES_KEY)
     .catch(() => undefined);
   if (stored === undefined) return;
   batch(() => {
     openBags.value = stored?.coffees ?? [];
     archivedCoffees.value = stored?.archived ?? [];
+    frozenCoffees.value = stored?.frozen ?? [];
   });
 }
 
@@ -526,6 +532,7 @@ function finishSession(): void {
     reviewOpen.value = true;
   });
   void saveAutomaticMetrics(done.shotId, metrics, slurryAnswer.value);
+  void endOneOff(wf.context?.coffeeName);
 }
 
 async function saveAutomaticMetrics(shotId: string | null, metrics: BrewMetrics, slurry: SlurryCheck | null) {
@@ -577,13 +584,27 @@ export async function setBrewInputs(patch: { coffeeName?: string; doseG?: number
   }
   await updateWorkflow({ context: next }).catch(() => undefined);
   const recent = memory.value.recentCoffees ?? [];
+  const pending = memory.value.oneOff;
+  const leftOneOff = patch.coffeeName !== undefined && pending != null && !sameCoffee(patch.coffeeName, pending.coffeeName);
   await saveMemory({
     ...memory.value,
+    oneOff: leftOneOff ? undefined : pending,
     doseG: patch.doseG ?? memory.value.doseG,
     grindSetting: patch.grindSetting ?? memory.value.grindSetting,
     coffeeName: patch.coffeeName ?? memory.value.coffeeName,
     recentCoffees: patch.coffeeName ? [patch.coffeeName, ...recent.filter((c) => c !== patch.coffeeName)].slice(0, 6) : recent,
   });
+}
+
+export async function chooseFrozenOnce(coffeeName: string): Promise<void> {
+  const oneOff = startOneOff(memory.value.oneOff, brewInputs.value, coffeeName);
+  await setBrewInputs({ coffeeName: oneOff.coffeeName });
+  await saveMemory({ ...memory.value, oneOff });
+}
+
+async function endOneOff(brewCoffee: string | null | undefined): Promise<void> {
+  const restore = restoreAfterBrew(memory.value.oneOff, brewCoffee);
+  if (restore) await setBrewInputs(restore);
 }
 
 export async function savePrefs(next: Prefs): Promise<void> {

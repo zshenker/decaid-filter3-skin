@@ -24,7 +24,14 @@ import {
 } from '../src/domain/metrics';
 import { adviceLabel, foldBean, grindAdvice, modelAdvice, signalAdvice } from '../src/domain/advice';
 import { tdsFromFrame } from '../src/state/tds';
-import { cleanCoffeeName, coffeeOptions, distinctCoffees, sameCoffee } from '../src/domain/coffee';
+import {
+  cleanCoffeeName,
+  coffeeOptions,
+  distinctCoffees,
+  restoreAfterBrew,
+  sameCoffee,
+  startOneOff,
+} from '../src/domain/coffee';
 import {
   DEFAULT_RINSE,
   filter3StartTempC,
@@ -332,6 +339,21 @@ describe('coffee names', () => {
     const history = ['Old', 'Kept', 'Older'];
     expect(coffeeOptions('old', history, [], ['older'], ['OLD', 'Older'])).toEqual(['old', 'Kept']);
     expect(coffeeOptions('', history, [], [], ['Old', 'Older'])).toEqual(['Kept']);
+  });
+
+  it('remembers what to go back to after a frozen bean brewed once', () => {
+    const regular = { coffeeName: 'Open bag', doseG: 22.5, grindSetting: '1.5' };
+    const first = startOneOff(undefined, regular, ' Frozen  lot ');
+    expect(first).toEqual({ coffeeName: 'Frozen lot', restore: regular });
+    const changed = startOneOff(first, { coffeeName: 'Frozen lot', doseG: 18, grindSetting: '1.2' }, 'Other frozen');
+    expect(changed).toEqual({ coffeeName: 'Other frozen', restore: regular });
+  });
+
+  it('goes back only after a brew of the frozen bean', () => {
+    const pending = { coffeeName: 'Frozen lot', restore: { coffeeName: 'Open bag', doseG: 22.5, grindSetting: '1.5' } };
+    expect(restoreAfterBrew(pending, 'frozen LOT')).toEqual(pending.restore);
+    expect(restoreAfterBrew(pending, 'Open bag')).toBeNull();
+    expect(restoreAfterBrew(undefined, 'Frozen lot')).toBeNull();
   });
 
   it('lists recent coffees once each, newest first', () => {

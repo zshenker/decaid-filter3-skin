@@ -22,10 +22,15 @@ export interface BcBag {
   roastDate: string | null;
 }
 
+export interface BcFrozenBag extends BcBag {
+  frozenDate: string | null;
+}
+
 export interface BcExport {
   brews: BcBrew[];
   bags: BcBag[];
   archived: string[];
+  frozen: BcFrozenBag[];
 }
 
 export interface BcFiles {
@@ -157,7 +162,35 @@ export function parseExport(files: BcFiles): BcExport {
     });
   }
   brews.sort((a, b) => a.ts - b.ts);
-  return { brews, bags: openBags(doc), archived: archivedCoffees(doc) };
+  return { brews, bags: openBags(doc), archived: archivedCoffees(doc), frozen: frozenBags(doc) };
+}
+
+function compareText(a: string, b: string): number {
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+
+function isFrozen(bean: Json): boolean {
+  return !bean.finished && Boolean(bean.frozenDate) && !bean.unfrozenDate;
+}
+
+export function frozenBags(doc: Json): BcFrozenBag[] {
+  const beans = ((doc.BEANS as Json[] | undefined) ?? []).filter(isFrozen);
+  const bags = beans
+    .map((bean) => ({
+      name: cleanName(bean.name),
+      roaster: cleanName(bean.roaster) || null,
+      roastDate: utcDate(parseDate(bean.roastingDate)),
+      frozenDate: utcDate(parseDate(bean.frozenDate)),
+    }))
+    .filter((bag) => bag.name);
+  bags.sort((a, b) => compareText(b.frozenDate ?? '', a.frozenDate ?? '') || compareText(a.name, b.name));
+  const seen = new Set<string>();
+  return bags.filter((bag) => {
+    const key = bag.name.toLowerCase();
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
 }
 
 function isOpen(bean: Json): boolean {

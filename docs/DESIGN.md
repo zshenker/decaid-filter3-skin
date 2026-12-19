@@ -395,7 +395,14 @@ open bags, the coffee picker lists the current coffee and the open bags, up
 to 12 names, compared without regard to case or spacing. With none, it lists
 the current coffee, the five most recent coffees from brew history, names
 typed on the tablet, and then the older history, leaving out archived names
-other than the current coffee. A `bc-sync` status without `format: 3` was
+other than the current coffee. The key also holds `frozen`: beans frozen
+and not thawed or finished, most recently frozen first. **Frozen…**, always
+last in the picker, lists them in a sheet. On the brew screen the choice is a
+one-off: `memory.oneOff` keeps the coffee, dose and grind to return to, and
+when a Filter3 brew of that coffee finishes the skin restores them. Choosing
+any other coffee clears it. The review of a brew whose coffee is no longer
+the brew screen's coffee changes neither the brew inputs nor the remembered
+grind advice. A `bc-sync` status without `format: 4` was
 written before this list was saved, so the next send of the same backup is
 read again. Copies of the skin that do not process the inbox poll `bc-sync`
 and reload the coffee list when `syncedAt` changes. Each imported brew carries `annotations.extras.beanconqueror` with

@@ -11,6 +11,7 @@ import {
   type SlurryCheck,
   type TasteTag,
 } from '../../domain/advice';
+import { sameCoffee } from '../../domain/coffee';
 import { currentCupG } from '../../domain/settle';
 import { extractionYield, tdsBand, type BrewMetrics, type StopKind } from '../../domain/metrics';
 import { adviceFor, beanPoints, rememberNextGrind } from '../../state/grind';
@@ -83,14 +84,15 @@ export function ReviewSheet() {
       const id = last.shotId ?? (await findPersistedShotId());
       if (!id) throw new Error("Couldn't find this brew in Decaid's history.");
       const grinder = ctx.grinderModel ?? prefs.value.grinderModel;
+      const stillBrewing = sameCoffee(ctx.coffeeName, brewInputs.value.coffeeName);
       const saved = await saveReview(id, last.metrics, draft, grinder, waterOnly ? null : advice, cupG);
       const changed = {
         coffeeName: draft.coffeeName !== (ctx.coffeeName ?? '') ? draft.coffeeName : undefined,
         doseG: draft.doseG !== ctx.targetDoseWeight ? draft.doseG : undefined,
         grindSetting: draft.grindSetting !== (ctx.grinderSetting ?? '') ? draft.grindSetting : undefined,
       };
-      if (Object.values(changed).some((v) => v !== undefined)) await setBrewInputs(changed);
-      if (!waterOnly) await rememberNextGrind(draft.coffeeName, Number.isFinite(grind) ? grind : null, points, signals);
+      if (stillBrewing && Object.values(changed).some((v) => v !== undefined)) await setBrewInputs(changed);
+      if (stillBrewing && !waterOnly) await rememberNextGrind(draft.coffeeName, Number.isFinite(grind) ? grind : null, points, signals);
       lastBrew.value = {
         ...last,
         shotId: id,
@@ -261,7 +263,7 @@ export function ReviewForm(props: {
             </div>
             <div class="list-row">
               <span class="label">Dose</span>
-              <Stepper label="dose" value={draft.doseG} step={0.5} min={5} max={40} unit="g" onChange={(v) => set('doseG', v)} />
+              <Stepper label="dose" value={draft.doseG} step={0.1} min={5} max={40} unit="g" onChange={(v) => set('doseG', v)} />
             </div>
             <div class="list-row">
               <span class="label">Grind</span>

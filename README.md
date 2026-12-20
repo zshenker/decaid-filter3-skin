@@ -34,11 +34,13 @@ browser. Light and dark modes follow the system setting.
   the time covers the screen and dims it while the machine sleeps; tapping it wakes the machine and restores
   brightness.
 - **Settings:** the scale and machine first (scan, connect, disconnect and forget scales; the scale you connect
-  becomes Decaid's preferred scale), then grinder, slurry-check timing, the tank's full level, rinse amount and
-  temperature, Beanconqueror, the pages of running plugins (Auto Flow Calibration first), theme, and the Filter3
-  profile: stop weight (written to the profile and to Decaid's stop-at-weight together) and each step's time,
-  flow and temperature. Inside the Decaid app, **Decaid settings** at the bottom goes to Decaid's own dashboard for
-  everything else.
+  becomes Decaid's preferred scale), then Decaid's stop-at-weight settings (look-ahead, needing a scale to start,
+  and what the scale does while the machine sleeps; these apply to every skin), grinder, slurry-check timing, the
+  tank's full level, rinse amount and temperature, wake times and sleeping when idle, Beanconqueror, every plugin
+  with an on/off switch and its page (Auto Flow Calibration first), theme, and the Filter3 profile: stop weight
+  (written to the profile and to Decaid's stop-at-weight together) and each step's time, flow and temperature.
+  Inside the Decaid app, the **Decaid** section at the bottom switches to another installed skin or goes to
+  Decaid's own dashboard for everything else.
 
 See [docs/DESIGN.md](docs/DESIGN.md) for the reasoning, including a review of the Filter3 profile and of
 how Decaid stops a brew.

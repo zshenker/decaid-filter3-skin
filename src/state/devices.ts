@@ -1,10 +1,12 @@
 import { batch, signal } from '@preact/signals';
 import type { DecaidClient } from '../api/client';
 import { connectProblem, type DeviceInfo, type DevicesState } from '../domain/devices';
+import type { DecaidSettings } from '../domain/decaidSettings';
 
 export const deviceList = signal<DeviceInfo[]>([]);
 export const scanning = signal(false);
 export const preferredScaleId = signal<string | null>(null);
+export const decaidSettings = signal<DecaidSettings | null>(null);
 export const deviceBusy = signal<string | null>(null);
 export const deviceNote = signal<string | null>(null);
 
@@ -22,7 +24,10 @@ export async function loadDevices(api: DecaidClient): Promise<void> {
   ]);
   batch(() => {
     if (devices) deviceList.value = devices;
-    if (settings) preferredScaleId.value = settings.preferredScaleId ?? null;
+    if (settings) {
+      decaidSettings.value = settings;
+      preferredScaleId.value = settings.preferredScaleId ?? null;
+    }
   });
 }
 

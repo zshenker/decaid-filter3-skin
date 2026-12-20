@@ -12,6 +12,15 @@ import type {
 import type { Gateway } from './gateway';
 import type { ConnectResult, DeviceInfo } from '../domain/devices';
 import type { PluginInfo } from '../domain/plugins';
+import type {
+  DecaidSettings,
+  DecaidSettingsPatch,
+  PresencePatch,
+  PresenceSettings,
+  SchedulePatch,
+  SkinInfo,
+  WakeSchedule,
+} from '../domain/decaidSettings';
 
 export class ApiError extends Error {
   readonly status: number;
@@ -179,12 +188,32 @@ export class DecaidClient {
     return this.send('PUT', '/api/v1/devices/forget', { deviceId });
   }
 
-  settings(): Promise<{ preferredScaleId?: string | null; preferredMachineId?: string | null }> {
+  settings(): Promise<DecaidSettings> {
     return this.request('/api/v1/settings');
   }
 
-  updateSettings(patch: { preferredScaleId?: string | null }): Promise<unknown> {
+  updateSettings(patch: DecaidSettingsPatch): Promise<unknown> {
     return this.send('POST', '/api/v1/settings', patch);
+  }
+
+  presence(): Promise<PresenceSettings> {
+    return this.request('/api/v1/presence/settings');
+  }
+
+  updatePresence(patch: PresencePatch): Promise<unknown> {
+    return this.send('POST', '/api/v1/presence/settings', patch);
+  }
+
+  updateSchedule(id: string, patch: SchedulePatch): Promise<WakeSchedule> {
+    return this.send('PUT', `/api/v1/presence/schedules/${encodeURIComponent(id)}`, patch);
+  }
+
+  setPluginLoaded(id: string, loaded: boolean): Promise<unknown> {
+    return this.send('POST', `/api/v1/plugins/${encodeURIComponent(id)}/${loaded ? 'enable' : 'disable'}`);
+  }
+
+  skins(): Promise<SkinInfo[]> {
+    return this.request('/api/v1/webui/skins');
   }
 
   plugins(): Promise<PluginInfo[]> {

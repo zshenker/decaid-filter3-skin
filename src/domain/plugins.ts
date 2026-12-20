@@ -3,13 +3,17 @@ export const CALIBRATION_PLUGIN = 'auto-flow-cal.reaplugin';
 export interface PluginInfo {
   id: string;
   name: string;
+  version?: string;
   loaded?: boolean;
   api?: { id: string; type: string }[];
 }
 
-export interface PluginPage {
+export interface PluginRow {
   id: string;
   name: string;
+  version: string | null;
+  loaded: boolean;
+  hasPage: boolean;
 }
 
 export interface CalibrationChip {
@@ -27,15 +31,22 @@ export type FrameMessage =
 
 type Json = Record<string, unknown>;
 
-export function pluginPages(plugins: PluginInfo[]): PluginPage[] {
+const hasUiPage = (p: PluginInfo) => (p.api ?? []).some((e) => e.type === 'http' && e.id === 'ui');
+
+const byCalibrationThenName = (a: { id: string; name: string }, b: { id: string; name: string }) =>
+  Number(b.id === CALIBRATION_PLUGIN) - Number(a.id === CALIBRATION_PLUGIN) ||
+  a.name.localeCompare(b.name, undefined, { sensitivity: 'base' });
+
+export function pluginRows(plugins: PluginInfo[]): PluginRow[] {
   return plugins
-    .filter((p) => p.loaded && (p.api ?? []).some((e) => e.type === 'http' && e.id === 'ui'))
-    .map((p) => ({ id: p.id, name: p.name || p.id }))
-    .sort(
-      (a, b) =>
-        Number(b.id === CALIBRATION_PLUGIN) - Number(a.id === CALIBRATION_PLUGIN) ||
-        a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }),
-    );
+    .map((p) => ({
+      id: p.id,
+      name: p.name || p.id,
+      version: p.version || null,
+      loaded: p.loaded === true,
+      hasPage: hasUiPage(p),
+    }))
+    .sort(byCalibrationThenName);
 }
 
 export function pluginPageUrl(apiBase: string, id: string, theme: 'light' | 'dark', view?: string | null): string {

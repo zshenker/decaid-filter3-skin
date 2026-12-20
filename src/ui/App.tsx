@@ -11,7 +11,7 @@ import { SettingsScreen } from './screens/SettingsScreen';
 
 declare global {
   interface Window {
-    decentApp?: { exitToDashboard?: () => void };
+    decentApp?: { exitToDashboard?: () => void; switchSkin?: (skinId: string) => boolean };
   }
 }
 

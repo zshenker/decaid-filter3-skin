@@ -3,10 +3,10 @@ import { openSocket, type SocketHandle } from '../api/socket';
 import {
   CALIBRATION_PLUGIN,
   calibrationChip,
-  pluginPages,
   pluginPageUrl,
+  pluginRows,
   type CalibrationChip,
-  type PluginPage,
+  type PluginRow,
 } from '../domain/plugins';
 import { apiOnline, client, machineMode } from './store';
 
@@ -18,7 +18,9 @@ export interface OpenPlugin {
   fit: boolean;
 }
 
-export const pluginPageList = signal<PluginPage[]>([]);
+export const pluginRowList = signal<PluginRow[]>([]);
+export const pluginBusy = signal<string | null>(null);
+export const pluginNote = signal<string | null>(null);
 export const calibration = signal<CalibrationChip | null>(null);
 export const openPlugin = signal<OpenPlugin | null>(null);
 
@@ -33,7 +35,7 @@ export async function loadPlugins(): Promise<void> {
   const api = client.value;
   const plugins = await api.plugins().catch(() => null);
   if (!plugins) return;
-  pluginPageList.value = pluginPages(plugins);
+  pluginRowList.value = pluginRows(plugins);
   if (!plugins.some((p) => p.id === CALIBRATION_PLUGIN && p.loaded)) {
     calibration.value = null;
     return;
@@ -43,6 +45,20 @@ export async function loadPlugins(): Promise<void> {
     url: `${api.gateway.ws}/ws/v1/plugins/${CALIBRATION_PLUGIN}/changed`,
     onMessage: () => void loadCalibration(),
   });
+}
+
+export async function setPluginLoaded(id: string, loaded: boolean): Promise<void> {
+  if (pluginBusy.value) return;
+  pluginBusy.value = id;
+  pluginNote.value = null;
+  try {
+    await client.value.setPluginLoaded(id, loaded);
+  } catch (error) {
+    pluginNote.value = `Couldn't turn that plugin ${loaded ? 'on' : 'off'}: ${error instanceof Error ? error.message : String(error)}`;
+  } finally {
+    await loadPlugins();
+    pluginBusy.value = null;
+  }
 }
 
 function skinTheme(): 'light' | 'dark' {

@@ -4,8 +4,8 @@ import {
   calibrationChip,
   CALIBRATION_PLUGIN,
   frameMessage,
-  pluginPages,
   pluginPageUrl,
+  pluginRows,
   type PluginInfo,
 } from '../src/domain/plugins';
 
@@ -88,15 +88,21 @@ const plugin = (id: string, name: string, endpoints: string[], loaded = true): P
 });
 
 describe('plugin pages', () => {
-  it('lists running plugins with a page, flow calibration first', () => {
-    const pages = pluginPages([
+  it('lists every plugin, flow calibration first, and which can open a page', () => {
+    const rows = pluginRows([
       plugin('z.reaplugin', 'Zeta', ['ui']),
       plugin('x.reaplugin', 'No page', ['status']),
       plugin('off.reaplugin', 'Stopped', ['ui'], false),
       plugin('a.reaplugin', 'alpha', ['ui']),
       plugin(CALIBRATION_PLUGIN, 'Auto Flow Calibration', ['status', 'ui']),
     ]);
-    expect(pages.map((p) => p.name)).toEqual(['Auto Flow Calibration', 'alpha', 'Zeta']);
+    expect(rows.map((r) => [r.name, r.loaded, r.hasPage])).toEqual([
+      ['Auto Flow Calibration', true, true],
+      ['alpha', true, true],
+      ['No page', true, false],
+      ['Stopped', false, true],
+      ['Zeta', true, true],
+    ]);
   });
 
   it('opens a plugin page embedded, in the skin theme', () => {

@@ -281,6 +281,13 @@ Ordered by how often each is needed while brewing filter coffee.
   as the primary scale saves it as `preferredScaleId`, so Decaid reconnects it
   on its own; forgetting the preferred scale clears it. The list follows
   `ws /ws/v1/devices`.
+- Stop at weight: Decaid settings that apply to every skin, said so below
+  them. Look-ahead (`weightFlowMultiplier`, 0–3 in 0.1 steps, default 1.0),
+  "Need a scale to start" (`blockOnNoScale`), and "Scale when the machine
+  sleeps" (`scalePowerMode`: Stay on, Display off, Disconnect). Display off is
+  offered only for scales that can turn their display off (Decent, Half
+  Decent, Skale, WeighMaster), as in Streamline; for others a saved Display
+  off shows as Disconnect, which is what Decaid does for them.
 - Brewing: grinder, grind step (0.1, 0.5, 1), slurry check (Off by default,
   30 s, 100 s).
 - Water tank: "Full tank" with the tank's current volume, "Set to now" (from
@@ -288,9 +295,15 @@ Ordered by how often each is needed while brewing filter coffee.
   default).
 - Rinse: amount, and temperature: Filter3's starting temperature (default) or a
   set one.
+- Wake & sleep: each wake schedule by time, with its days and keep-awake
+  time below and an On/Off switch; the time is editable. "Sleep when idle"
+  (`userPresenceEnabled`) and, when on, "Sleep after" (5–240 min). Adding
+  schedules, days and keep-awake time stay in Streamline.
 - Beanconqueror: the last sync.
-- Plugins: every loaded plugin with an HTTP `ui` endpoint, Auto Flow
-  Calibration first. A page opens over the skin in an iframe at
+- Plugins: every installed plugin, Auto Flow Calibration first, with its
+  version, an On/Off switch (`POST /api/v1/plugins/{id}/enable|disable`, which
+  Decaid keeps across restarts) and Open for a loaded plugin with an HTTP `ui`
+  endpoint. A page opens over the skin in an iframe at
   `/api/v1/plugins/{id}/ui?embed=1&theme=light|dark`. The skin listens for the
   page's `streamline:size`, `streamline:close` and `streamline:ready` messages
   (only from that frame and the API origin). A page that asks to fit (the
@@ -303,8 +316,11 @@ Ordered by how often each is needed while brewing filter coffee.
   temperature, with "Ends 4:35 · 313 ml" below. Edits show a sticky Revert /
   Save bar.
 - Connection, only when the page is opened outside Decaid.
-- Decaid settings, only inside the Decaid app: `window.decentApp.exitToDashboard()`
-  for everything the skin does not copy (calibration of sensors, maintenance,
+- Decaid, only inside the Decaid app: Switch skin, a list of the other
+  installed skins (Streamline.js preselected) that calls
+  `window.decentApp.switchSkin(id)`; Decaid then serves that skin and makes it
+  the default. Decaid settings: `window.decentApp.exitToDashboard()` for
+  everything the skin does not copy (calibration of sensors, maintenance,
   firmware, uploads, plugin settings).
 
 Deferred: a list-detail History layout for desktop, and keyboard shortcuts
@@ -542,8 +558,10 @@ Filter3.
 | Skin state | `/api/v1/store/filter3-skin/*` (survives a change of skin origin) |
 | Water level | `ws /ws/v1/machine/waterLevels` |
 | Scales and machine | `ws /ws/v1/devices`, `GET /api/v1/devices`, `POST /api/v1/devices/scan`, `PUT /api/v1/devices/{connect,disconnect,forget}` |
-| Preferred scale | `GET/POST /api/v1/settings` (`preferredScaleId`) |
-| Plugin pages | `GET /api/v1/plugins`, `/api/v1/plugins/{id}/ui` |
+| Preferred scale, stop-at-weight settings | `GET/POST /api/v1/settings` (`preferredScaleId`, `weightFlowMultiplier`, `blockOnNoScale`, `scalePowerMode`) |
+| Wake and sleep | `GET/POST /api/v1/presence/settings`, `PUT /api/v1/presence/schedules/{id}` |
+| Plugins | `GET /api/v1/plugins`, `POST /api/v1/plugins/{id}/enable`, `/disable`, `/api/v1/plugins/{id}/ui` |
+| Other skins | `GET /api/v1/webui/skins`, `window.decentApp.switchSkin` |
 | Flow calibration line | `GET /api/v1/plugins/auto-flow-cal.reaplugin/skin`, `ws /ws/v1/plugins/auto-flow-cal.reaplugin/changed` |
 
 The gateway is the page's host on port 8080 when Decaid serves the skin. In a

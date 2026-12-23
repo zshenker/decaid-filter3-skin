@@ -1,11 +1,8 @@
-export const SETTLE_S = 5;
 export const SETTLE_TIMEOUT_S = 180;
-const SETTLED_FLOW_GS = 0.3;
-const SETTLED_RANGE_G = 1;
 const LIFT_DROP_G = 20;
 const RECENT_COUNT = 3;
 const REFERENCE_COUNT = 5;
-const KEEP_MS = (SETTLE_S + 1) * 1000;
+const KEEP_MS = 6000;
 const STEADY_STEP_G = 2;
 const STEADY_DROP_G = 1;
 const MAX_DRIP_GS = 2;
@@ -34,7 +31,6 @@ interface CupReading {
 export interface CupWatch {
   startedAt: number;
   finalWeightG: number | null;
-  readings: CupReading[];
   steady: CupReading[];
   pending: CupReading[];
   trace: CupTracePoint[];
@@ -62,16 +58,6 @@ function finish(watch: CupWatch, status: CupStatus, weightG: number | null, now:
   return { ...watch, result: { status, weightG: weight, drainG, afterS, trace: watch.trace } };
 }
 
-function settledWeight(readings: CupReading[]): number | null {
-  const last = readings[readings.length - 1];
-  const window = readings.filter((r) => r.t >= last.t - SETTLE_S * 1000);
-  if (window.length < RECENT_COUNT || last.t - window[0].t < SETTLE_S * 1000) return null;
-  if (window.some((r) => Math.abs(r.flow) > SETTLED_FLOW_GS)) return null;
-  const weights = window.map((r) => r.g);
-  if (Math.max(...weights) - Math.min(...weights) > SETTLED_RANGE_G) return null;
-  return median(weights);
-}
-
 function follows(previous: CupReading | undefined, reading: CupReading): boolean {
   if (!previous) return true;
   const rise = reading.g - previous.g;
@@ -97,7 +83,7 @@ function withTrace(watch: CupWatch, reading: CupReading): CupTracePoint[] {
 }
 
 export function startCupWatch(finalWeightG: number | null, now: number): CupWatch {
-  return { startedAt: now, finalWeightG, readings: [], steady: [], pending: [], trace: [], result: null };
+  return { startedAt: now, finalWeightG, steady: [], pending: [], trace: [], result: null };
 }
 
 export function addCupReading(watch: CupWatch, now: number, weightG: number, flowGS: number): CupWatch {
@@ -108,10 +94,7 @@ export function addCupReading(watch: CupWatch, now: number, weightG: number, flo
   if (reference != null && weightG < reference - LIFT_DROP_G) {
     return finish(traced, 'lifted', recentMedian(watch.steady, RECENT_COUNT), now);
   }
-  const readings = [...watch.readings.filter((r) => r.t >= now - KEEP_MS), reading];
-  const next = { ...traced, readings, ...withSteady(watch, reading) };
-  const settled = settledWeight(readings);
-  if (settled != null) return finish(next, 'settled', settled, now);
+  const next = { ...traced, ...withSteady(watch, reading) };
   if (now - watch.startedAt >= SETTLE_TIMEOUT_S * 1000) {
     return finish(next, 'timeout', recentMedian(next.steady, RECENT_COUNT), now);
   }

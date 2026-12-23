@@ -233,11 +233,15 @@ already saved by then, so the sheet only asks for what a person knows:
   machine stopped. The recording ends when the pump stops, with the cup still
   gaining 1–1.5 g/s, and 13–72 g more had drained into the cup on the first
   skin-recorded brews. After a brew the skin keeps watching the scale, whether
-  or not the sheet is open. The weight counts as settled once every reading for
-  5 s has a weight flow within 0.3 g/s and a spread of at most 1 g; the yield
-  is the median of those readings. Watching ends early if the reading falls
-  20 g below the recent median (the cup was lifted or the scale tared), the
-  scale disconnects, a new brew starts, or 3 minutes pass. Only readings that
+  or not the sheet is open. Watching ends when the reading falls 20 g below
+  the recent median (the cup was lifted or the scale tared), the scale
+  disconnects, a new brew starts, or 3 minutes pass; the yield is the median of
+  the last three readings that follow the drip. From 0.1.18 there is no early
+  "settled" end. It needed 5 s of readings within 0.3 g/s and 1 g, and two
+  brews in Dec 2026 paused for about 7 s at under 0.2 g/s, then drained another
+  4.5–5 g; replaying Dec 21 at even 0.5 s spacing, it ended at 7 s with 5.8 g
+  still to come. It rarely fired only because its window had to span exactly
+  5 s, which the Lunar's uneven ~4.5 readings a second almost never did. Only readings that
   follow the drip count towards the yield: each may rise by at most 2 g plus
   2 g/s since the last one, and fall by at most 1 g. A press on the carafe, such
   as grabbing it before lifting, is skipped, and a new level that holds for 3 s
@@ -255,7 +259,11 @@ already saved by then, so the sheet only asks for what a person knows:
   `drinkEy` are updated. Nothing else's value is replaced: there is no hand
   entry for yield, and a cup weight Beanconqueror sync filled before the review
   was saved is left alone until Done, which saves the skin's yield as it always
-  has. On skin-recorded brews the measured cup weight wins over Beanconqueror's,
+  has. Sync refreshes the open brew's notes and workflow but keeps the brew's
+  own timestamp: before 0.1.18 it replaced the brew with the saved shot, whose
+  timestamp is written differently, so the watch no longer matched it and
+  the cup weight was never saved (Dec 23, when the backup arrived 7 s after
+  the brew). On skin-recorded brews the measured cup weight wins over Beanconqueror's,
   because sync only fills empty fields. This replaced keeping the highest reading while the sheet was
   open, which counted any lift or press on the cup.
 - A sticky footer with the advice and Done. The backdrop and Escape do
@@ -344,7 +352,7 @@ trace:
 | `drainRateWet3` | Mean weight flow in Wet 3 against the programmed flow: above it the bed is draining a backlog, at it the bed is at equilibrium |
 | `peakPressureBar` | Bed resistance and clogging |
 | `slurry` | The live slurry check: low, ok or high |
-| `cup` | The cup after the brew: `status` (`settled`, `lifted`, `timeout`, `disconnected` or `interrupted`), `weightG` (the settled median, or for the others the median of the last three readings; null if the cup was already off the scale), `drainG` (that weight minus `finalWeightG`, the weight at the end of the recording) `afterS` (seconds from the end of the brew to the result), and from 0.1.12 `trace`: the readings after the brew as `[seconds, grams, g/s]`, two a second, at most 400. Only `settled` means the drip had stopped. Brews from before 0.1.11 have no `cup` |
+| `cup` | The cup after the brew: `status` (`settled`, `lifted`, `timeout`, `disconnected` or `interrupted`), `weightG` (the settled median, or for the others the median of the last three readings; null if the cup was already off the scale), `drainG` (that weight minus `finalWeightG`, the weight at the end of the recording) `afterS` (seconds from the end of the brew to the result), and from 0.1.12 `trace`: the readings after the brew as `[seconds, grams, g/s]`, two a second, at most 400. Only `settled` means the drip had stopped; from 0.1.18 it is no longer produced, and `lifted` or `timeout` is the normal end. Brews from before 0.1.11 have no `cup` |
 
 Entered on the review sheet:
 

@@ -21,6 +21,7 @@ import {
   type SyncApi,
   alreadySynced,
   SYNC_FORMAT,
+  withSyncedShot,
 } from '../src/domain/bcsync';
 import { bcSyncLine, frozenBagLine } from '../src/ui/format';
 
@@ -403,5 +404,30 @@ describe('frozen bean list', () => {
     expect(parts[1]).toMatch(/^Roasted .*20/);
     expect(parts[2]).toMatch(/^Frozen .*1/);
     expect(frozenBagLine({ roaster: null, roastDate: null, frozenDate: null })).toBe('');
+  });
+});
+
+describe('refreshing the last brew after a sync', () => {
+  it('keeps the live brew identity so the cup watch still matches it', () => {
+    const live = {
+      shotId: 'shot-1',
+      timestamp: '2026-12-23T15:16:11.540Z',
+      samples: [{ t: 1 }],
+      metrics: { finalWeightG: 293.4 },
+      workflow: { profile: { title: 'Filter3' } } as unknown as ShotRecord['workflow'],
+      annotations: null,
+    };
+    const saved: ShotRecord = {
+      id: 'shot-1',
+      timestamp: '2026-12-23T08:16:11.546838-07:00',
+      workflow: { profile: { title: 'Filter3' }, context: { coffeeName: 'Synced' } } as unknown as ShotRecord['workflow'],
+      annotations: { drinkTds: 1.53 },
+    };
+    const next = withSyncedShot(live, saved);
+    expect(next.timestamp).toBe(live.timestamp);
+    expect(next.samples).toBe(live.samples);
+    expect(next.metrics).toBe(live.metrics);
+    expect(next.annotations).toEqual({ drinkTds: 1.53 });
+    expect(next.workflow).toBe(saved.workflow);
   });
 });

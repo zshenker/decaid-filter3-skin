@@ -42,6 +42,13 @@ export interface SyncResult {
 
 export type SyncApi = Pick<DecaidClient, 'shots' | 'shot' | 'updateShot' | 'storeGet' | 'storeSet'>;
 
+export function withSyncedShot<B extends { workflow: ShotRecord['workflow']; annotations: ShotRecord['annotations'] }>(
+  brew: B,
+  shot: ShotRecord,
+): B {
+  return { ...brew, workflow: shot.workflow, annotations: shot.annotations ?? null };
+}
+
 export function contentHash(text: string): string {
   let h = 0x811c9dc5;
   for (let i = 0; i < text.length; i++) {

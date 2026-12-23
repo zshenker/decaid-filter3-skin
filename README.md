@@ -18,7 +18,7 @@ browser. Light and dark modes follow the system setting.
   started from the machine's COFFEE button (can be turned off).
 - **Review:** yield, brew time, time to first drip, Wet 3 drain rate and peak pressure are saved
   automatically. You add stars, and optionally TDS, taste and notes. With a DiFluid R2 connected to Decaid,
-  a reading taken on the R2 fills TDS by itself. Yield is the cup weight once the drip has stopped: the skin keeps watching the scale after the brew and saves how it ended (settled, cup lifted or timed out).
+  a reading taken on the R2 fills TDS by itself. Yield is the cup weight once the drip has stopped: the skin keeps watching the scale after the brew and saves the weight when the carafe is lifted, or after 3 minutes if it stays on the scale.
 - **Next brew:** suggests how far to change the grind (for example "0.5 finer"), from a small per-bean model
   fitted to about 1,300 past brews. It works from measured EY, and before a coffee has one it falls back to
   the brew curve, the slurry check and taste. See [docs/DESIGN.md](docs/DESIGN.md#grind-advice).

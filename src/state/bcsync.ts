@@ -7,6 +7,7 @@ import {
   inboxZip,
   SYNC_FORMAT,
   syncExport,
+  withSyncedShot,
   type BcInbox,
   type BcSyncStatus,
 } from '../domain/bcsync';
@@ -14,7 +15,6 @@ import { embedded } from './display';
 import {
   client,
   lastBrew,
-  lastBrewFromShot,
   loadCoffees,
   loadRecentCoffees,
   machineMode,
@@ -40,7 +40,8 @@ async function afterSync(filled: string[]): Promise<void> {
   const last = lastBrew.value;
   if (last?.shotId && filled.includes(last.shotId)) {
     const shot = await api.shot(last.shotId).catch(() => null);
-    if (shot) lastBrew.value = lastBrewFromShot(shot);
+    const current = lastBrew.value;
+    if (shot && current?.shotId === shot.id) lastBrew.value = withSyncedShot(current, shot);
   }
   await loadRecentCoffees();
 }

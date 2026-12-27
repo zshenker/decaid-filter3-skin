@@ -976,7 +976,7 @@ textarea.field {
 
 .history-row {
   display: grid;
-  grid-template-columns: 80px minmax(0, 1fr) 140px 64px 110px;
+  grid-template-columns: 80px minmax(0, 1fr) 140px 96px 110px;
   gap: 12px;
   align-items: center;
   width: 100%;
@@ -1009,6 +1009,7 @@ textarea.field {
 
 .badge {
   display: inline-block;
+  white-space: nowrap;
   padding: 2px 10px;
   border-radius: 999px;
   font-size: 13px;

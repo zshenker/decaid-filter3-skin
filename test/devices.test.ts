@@ -106,8 +106,8 @@ describe('plugin pages', () => {
   });
 
   it('opens a plugin page embedded, in the skin theme', () => {
-    expect(pluginPageUrl('http://10.0.0.51:8080', 'auto-flow-cal.reaplugin', 'dark', 'calibration')).toBe(
-      'http://10.0.0.51:8080/api/v1/plugins/auto-flow-cal.reaplugin/ui?embed=1&theme=dark&view=calibration',
+    expect(pluginPageUrl('http://192.168.1.20:8080', 'auto-flow-cal.reaplugin', 'dark', 'calibration')).toBe(
+      'http://192.168.1.20:8080/api/v1/plugins/auto-flow-cal.reaplugin/ui?embed=1&theme=dark&view=calibration',
     );
     expect(pluginPageUrl('http://h:8080', 'a b', 'light')).toBe('http://h:8080/api/v1/plugins/a%20b/ui?embed=1&theme=light');
   });

@@ -1,11 +1,13 @@
-# decaid-filter3-skin
+# Filter3 for Decaid
 
 A [Decaid](https://github.com/decentespresso/decaid) skin for brewing filter coffee on a Decent DE1 with the
-Filter3 basket and the Filter3 profile. It shows the brew as it runs, records what happened, and suggests a
-grind change for the next brew.
+[Filter3 basket](https://decentespresso.com/filter_basket) and the Filter3 profile. It shows the brew as it runs,
+weighs the cup once it has drained, and suggests a grind change for the next brew.
 
 Built for a tablet on the DE1 in landscape (Teclast, iPad, iPad mini). It also works in a phone or desktop
 browser. Light and dark modes follow the system setting.
+
+![The brew screen: coffee, dose and grind on the left, the last brew's chart on the right](docs/screenshots/brew.png)
 
 ## What it does
 
@@ -18,21 +20,31 @@ browser. Light and dark modes follow the system setting.
   started from the machine's COFFEE button (can be turned off).
 - **Review:** yield, brew time, time to first drip, Wet 3 drain rate and peak pressure are saved
   automatically. You add stars, and optionally TDS, taste and notes. With a DiFluid R2 connected to Decaid,
-  a reading taken on the R2 fills TDS by itself. Yield is the cup weight once the drip has stopped: the skin keeps watching the scale after the brew and saves the weight when the carafe is lifted, or after 3 minutes if it stays on the scale.
+  a reading taken on the R2 fills TDS by itself. Yield is the cup weight once the drip has stopped: the skin
+  keeps watching the scale after the brew and saves the weight when the carafe is lifted, or after 3 minutes
+  if it stays on the scale.
 - **Next brew:** suggests how far to change the grind (for example "0.5 finer"), from a small per-bean model
-  fitted to about 1,300 past brews. It works from measured EY, and before a coffee has one it falls back to
-  the brew curve, the slurry check and taste. See [docs/DESIGN.md](docs/DESIGN.md#grind-advice).
-  A water-only test run (no coffee in the basket) is recognised and gives no advice.
-- **Rinse:** one button rinses the basket with a fixed amount of water (50 g by default, − and + beside it) at Filter3's
-  starting temperature, so the machine doesn't have to cool down for it, then switches back to Filter3 on its own.
-- **Status:** group temperature and its target (the profile step's temperature while brewing), tank level, the scale
-  battery and the flow calibration, with warnings only when something needs attention. Tapping the scale chip (or
-  "No scale") opens the scale settings; tapping the calibration chip opens the Auto Flow Calibration plugin over the
-  skin. While the machine warms up: "Heating · ready
-  in ~0:25", estimated toward the point where the DE1 actually reports ready.
+  built from that coffee's brews in Decaid. It works from measured EY, and before a coffee has one it falls
+  back to the brew curve, the slurry check and taste. Its settings come from about 1,300 Filter3 brews on a
+  Weber EG-1 (about 0.5 % EY per grind unit), so on another grinder treat the size of the step as a guide.
+  See [docs/DESIGN.md](docs/DESIGN.md#grind-advice). A water-only test run (no coffee in the basket) is
+  recognised and gives no advice.
+- **History:** every Filter3 brew, grouped by day, with its chart, phase weights and the same review form, so
+  TDS measured later still counts towards the advice.
+- **Rinse:** one button rinses the basket with a fixed amount of water (50 g by default, − and + beside it) at
+  Filter3's starting temperature, so the machine doesn't have to cool down for it, then switches back to
+  Filter3 on its own.
+- **Status:** group temperature and its target (the profile step's temperature while brewing), tank level, the
+  scale battery and the flow calibration, with warnings only when something needs attention. Tapping the scale
+  chip (or "No scale") opens the scale settings; tapping the calibration chip opens the Auto Flow Calibration
+  plugin over the skin. While the machine warms up: "Heating · ready in ~0:25", estimated toward the point
+  where the DE1 actually reports ready.
 - **Sleep:** a Sleep button in the navigation puts the machine to sleep. On the tablet a black screensaver with
   the time covers the screen and dims it while the machine sleeps; tapping it wakes the machine and restores
   brightness.
+- **Beanconqueror:** an iPhone Shortcut sends Beanconqueror's backup to the tablet whenever Beanconqueror
+  closes. The skin fills coffee, grind, dose and TDS into matching brews and lists your open bags in the
+  coffee picker ([below](#sync-with-beanconqueror)).
 - **Settings:** the scale and machine first (scan, connect, disconnect and forget scales; the scale you connect
   becomes Decaid's preferred scale), then Decaid's stop-at-weight settings (look-ahead, needing a scale to start,
   and what the scale does while the machine sleeps; these apply to every skin), grinder, slurry-check timing, the
@@ -45,41 +57,43 @@ browser. Light and dark modes follow the system setting.
 See [docs/DESIGN.md](docs/DESIGN.md) for the reasoning, including a review of the Filter3 profile and of
 how Decaid stops a brew.
 
+## Screenshots
+
+The screenshots come from Decaid's simulator, replaying a recorded Filter3 brew, with made-up coffees.
+
+| | |
+|---|---|
+| ![A brew in progress: weight, time, phase and time left above the live chart](docs/screenshots/brewing.png) | ![The review after a brew: stars, yield, time, ratio, TDS with EY, taste and the grind advice](docs/screenshots/review.png) |
+| Brewing | Review and grind advice |
+| ![History grouped by day, with coffee, grind, yield, ratio, time, stars and TDS](docs/screenshots/history.png) | ![A past brew's chart beside its review](docs/screenshots/brew-detail.png) |
+| History | A past brew |
+| ![Settings: wake times, sleeping when idle, Beanconqueror sync status and plugins](docs/screenshots/settings.png) | ![The brew screen in dark mode](docs/screenshots/brew-dark.png) |
+| Settings | Dark mode |
+
+On a phone it switches to one column with a tab bar:
+
+<img src="docs/screenshots/phone.png" alt="The brew screen on a phone" width="260">
+
+## What you need
+
+- A Decent DE1 running [Decaid](https://github.com/decentespresso/decaid) (tested with 0.9.6-beta.1), on the
+  tablet or another device.
+- A scale Decaid supports. Without one the skin still brews, but there is no stop at weight, cup weight or
+  drain curve.
+- The Filter3 basket and paper filters, and Decaid's Filter3 profile. If another profile is loaded, the brew
+  screen offers **Load Filter3**, which takes the last Filter3 you used or Decaid's own.
+- Optional: a DiFluid R2 for TDS, the Auto Flow Calibration plugin (bundled with Decaid), and Beanconqueror on
+  an iPhone.
+
 ## Install
 
-Download `decaid-filter3-skin.zip` from the latest release, then in Decaid open **Launcher → Skins**, open the
-cogwheel menu, choose **Install skin → ZIP file**, and pick the file.
+Download `decaid-filter3-skin.zip` from the [latest release](https://github.com/zshenker/decaid-filter3-skin/releases/latest),
+then in Decaid open **Launcher → Skins**, open the cogwheel menu, choose **Install skin → ZIP file**, and pick
+the file.
 
 To install from GitHub instead: **Install skin → GitHub Release**, then enter `zshenker/decaid-filter3-skin`.
-
-## Develop
-
-```bash
-npm install
-DECAID_GATEWAY=http://<decaid-host>:8080 npm run dev   # then open http://localhost:5173/?gateway=localhost:5173
-npm test             # unit tests
-npm run build        # type-check, build to dist/, and package release/decaid-filter3-skin.zip
-```
-
-When Decaid serves the skin, it talks to the API on port 8080 of the same host. In a browser, pass
-`?gateway=host:port` once; the address is remembered, and can be changed in Settings.
-
-Current Decaid refuses API requests from pages it didn't serve, so a dev server can't call it directly. `npm run dev`
-and `vite preview` forward `/api` and `/ws` to `DECAID_GATEWAY` (default `http://localhost:8080`), strip the
-`Origin` header, and refuse other origins, as Decaid's skin docs describe. Point the page at the dev server itself
-with `?gateway=localhost:5173` (or `:4173` for the preview). `scripts/smoke.mjs` sends its own API calls with plain
-HTTP requests, because Node's `fetch` adds browser headers that Decaid refuses.
-
-To work without the machine, run Decaid from its repository in replay mode, which replays a recorded Filter3
-brew:
-
-```bash
-scripts/sb-dev.sh start --platform macos --real --dart-define simulate=replay --preferred-machine-id MockReplayDe1
-curl -s "localhost:8080/api/v1/devices/scan?connect=true"
-```
-
-`analysis/` holds the scripts that matched past brews to a Beanconqueror export, fitted the grind model, and
-copy matched readings into Decaid. They keep data in `analysis/data/`, which is not committed.
+Installing a new version the same way updates it; if Decaid then opens its default skin instead, set Filter3
+as the default again under **Launcher → Skins**.
 
 ## Sync with Beanconqueror
 
@@ -141,6 +155,35 @@ python3 -I analysis/sync_beanconqueror.py <decaid-host>:8080 <export folder or z
 
 It considers every Filter3 brew, not just the last 30 days, and backs up each brew to
 `analysis/data/bc_import_backup.jsonl`; `import_beanconqueror.py <host> analysis/data --restore --apply` undoes it.
+
+## Develop
+
+```bash
+npm install
+DECAID_GATEWAY=http://<decaid-host>:8080 npm run dev   # then open http://localhost:5173/?gateway=localhost:5173
+npm test             # unit tests
+npm run build        # type-check, build to dist/, and package release/decaid-filter3-skin.zip
+```
+
+When Decaid serves the skin, it talks to the API on port 8080 of the same host. In a browser, pass
+`?gateway=host:port` once; the address is remembered, and can be changed in Settings.
+
+Current Decaid refuses API requests from pages it didn't serve, so a dev server can't call it directly. `npm run dev`
+and `vite preview` forward `/api` and `/ws` to `DECAID_GATEWAY` (default `http://localhost:8080`), strip the
+`Origin` header, and refuse other origins, as Decaid's skin docs describe. Point the page at the dev server itself
+with `?gateway=localhost:5173` (or `:4173` for the preview). `scripts/smoke.mjs` sends its own API calls with plain
+HTTP requests, because Node's `fetch` adds browser headers that Decaid refuses.
+
+To work without the machine, run Decaid from its repository in replay mode, which replays a recorded Filter3
+brew:
+
+```bash
+scripts/sb-dev.sh start --platform macos --real --dart-define simulate=replay --preferred-machine-id MockReplayDe1
+curl -s "localhost:8080/api/v1/devices/scan?connect=true"
+```
+
+`analysis/` holds the scripts that matched past brews to a Beanconqueror export, fitted the grind model, and
+copy matched readings into Decaid. They keep data in `analysis/data/`, which is not committed.
 
 `scripts/peek-readonly.mjs URL OUTDIR [N]` screenshots a running skin (for example the tablet's, mid-brew) with
 every request other than GET and HEAD blocked, so the page cannot change the machine, workflow or store; it lists the

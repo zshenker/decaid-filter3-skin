@@ -5,6 +5,7 @@ import { isFilter3, num, programmedWaterMl, timeEndS, updateStep, withStopWeight
 import { filter3StartTempC } from '../../domain/rinse';
 import { DEFAULT_FULL_MM, levelToMl } from '../../domain/water';
 import {
+  brewInputs,
   client,
   gatewayHost,
   prefs,
@@ -18,6 +19,7 @@ import {
 } from '../../state/store';
 import type { Prefs } from '../../state/prefs';
 import { Segmented, Stepper } from '../components/controls';
+import { CupHint } from '../components/CupHint';
 import { bcSync } from '../../state/bcsync';
 import { bcSyncLine, clock } from '../format';
 import { machineRow, scaleRows, type DeviceStatus } from '../../domain/devices';
@@ -292,7 +294,10 @@ function ProfileSettings({ profile }: { profile: Profile }) {
       <h2 class="section-title">Profile</h2>
       <div class="list">
         <div class="list-row">
-          <span class="label">Stop at weight</span>
+          <span>
+            <span class="label">Stop at weight</span>
+            <CupHint doseG={brewInputs.value.doseG} />
+          </span>
           <Stepper
             label="stop weight"
             value={stopWeight.value}

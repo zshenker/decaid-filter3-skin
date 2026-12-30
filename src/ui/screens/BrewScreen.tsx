@@ -43,9 +43,10 @@ import {
 import { nextAdvice } from '../../state/grind';
 import { BrewChart } from '../components/BrewChart';
 import { CoffeePicker } from '../components/CoffeePicker';
+import { CupHint } from '../components/CupHint';
 import { Segmented, Stat, Stepper } from '../components/controls';
 import { DropIcon } from '../components/icons';
-import { clock, fixed, ratio, readyText } from '../format';
+import { clock, fixed, readyText } from '../format';
 import { showShot } from '../nav';
 import { ReviewSheet } from './ReviewSheet';
 
@@ -436,7 +437,7 @@ export function BrewInputs() {
       <div class="list-row">
         <span>
           <span class="label">Dose</span>
-          {stopWeight.value > 0 ? <div class="hint num">{ratio(stopWeight.value, inputs.doseG)}</div> : null}
+          <CupHint doseG={inputs.doseG} />
         </span>
         <Stepper
           label="dose"

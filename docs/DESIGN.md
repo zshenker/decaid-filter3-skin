@@ -146,8 +146,8 @@ right. One column on a phone.
 **Ready** (left card):
 
 - Scale weight with Tare.
-- Coffee (recent names, or New…), Dose (step 0.5 g, with the ratio to the stop
-  weight as a hint) and Grind. These write straight to the workflow context, so
+- Coffee (recent names, or New…), Dose (step 0.5 g, with the expected cup as a
+  hint, see *Cup estimate*) and Grind. These write straight to the workflow context, so
   Decaid saves them with the shot. With nothing set, Dose is 22 g and Grind is
   the last grind used, or 2.0; a grind of 0 or below counts as not set. When
   Filter3 is loaded without a grind, the skin writes the grind it shows into
@@ -270,6 +270,29 @@ already saved by then, so the sheet only asks for what a person knows:
   nothing: Done is the only exit, and it never loses data because nothing is
   required.
 
+### Cup estimate
+
+Shown under Dose on the brew screen and under Stop at weight in Settings,
+only while Filter3 is loaded. It never changes when or how a brew stops.
+
+- "Cup ≈ 302 g · 1:13.7": the stop weight plus the median weight the cup
+  gained after the stop (drained cup weight minus `finalWeightG`) in the last
+  five Filter3 brews that stopped at weight and have a `lifted` or `timeout`
+  cup result. Water-only runs and gains outside 0–25 g (a carafe grab, a
+  reading taken too early) are left out. With fewer than three such brews it
+  shows the plain ratio of stop weight to dose instead. On the tablet's brews
+  of 20–28 Dec the median was 7.2 g.
+- "May end 4:35, short of 315 g / In 2 of last 5 brews": each of the last five
+  brews that stopped at weight or on time is projected forward from where it
+  stopped (`brewTimeS`, `finalWeightG`) to the current stop weight, at its
+  Wet 3 cup gain rate capped at the programmed Wet 3 flow (past the stop the
+  cup can't keep gaining faster than the pump delivers). A brew counts as
+  short when the projection passes the profile's time end. Needs three such
+  brews. On the tablet's brews no stop weight up to 308 g is flagged, 315 g
+  flags 2 of 5 and 330 g 4 of 5.
+- The recent brews come with the coffee list (`GET /api/v1/shots`, last 60
+  Filter3 shots), and reload when a cup result is saved.
+
 ### History
 
 Grouped by day (Today, Yesterday, Dec 11), newest first, loading more on
@@ -320,7 +343,8 @@ Ordered by how often each is needed while brewing filter coffee.
   either, and the calibration page also closes when a brew or rinse starts.
 - Appearance: System, Light, Dark.
 - Profile: Stop at weight (writes `context.targetYield` and the
-  profile's `target_weight` together), then a table of step time, flow and
+  profile's `target_weight` together, with the expected cup and the
+  time-end warning from *Cup estimate* below it), then a table of step time, flow and
   temperature, with "Ends 4:35 · 313 ml" below. Edits show a sticky Revert /
   Save bar.
 - Connection, only when the page is opened outside Decaid.

@@ -11,7 +11,9 @@ browser. Light and dark modes follow the system setting.
 
 ## What it does
 
-- **Brew:** set coffee, dose and grind, then brew. While it runs, a compact bar shows cup weight, time, the
+- **Brew:** set coffee, dose and grind, then brew. Before you start, the skin shows the cup weight to expect
+  (the stop weight plus what your recent brews drained after the stop) and warns when recent brews suggest the
+  profile would end before reaching the stop weight. While it runs, a compact bar shows cup weight, time, the
   current phase and time left in it, a projection of whether it reaches the stop weight before the time end,
   and Stop. The rest of the screen is a chart in four stacked panels on one time axis: weight, flow (drain,
   machine and set flow), pressure and water temperature. An optional slurry check (off by default) prompts at

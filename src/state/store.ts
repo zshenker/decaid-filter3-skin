@@ -19,6 +19,7 @@ import type {
 } from '../api/types';
 import type { SlurryCheck } from '../domain/advice';
 import { cleanCoffeeName, distinctCoffees, restoreAfterBrew, sameCoffee, startOneOff } from '../domain/coffee';
+import { pastBrewFromShot, reachCheck, typicalDrain, type PastBrew } from '../domain/cupEstimate';
 import { isHeating, isValidGrind, pickGrind } from '../domain/machine';
 import {
   addSample,
@@ -60,6 +61,7 @@ export const prefs = signal<Prefs>(mergePrefs(null));
 export const memory = signal<BrewMemory>({});
 export const lastError = signal<string | null>(null);
 export const recentCoffeeNames = signal<string[]>([]);
+export const recentBrews = signal<PastBrew[]>([]);
 export const openBags = signal<OpenBag[]>([]);
 export const archivedCoffees = signal<string[]>([]);
 export const frozenCoffees = signal<FrozenBag[]>([]);
@@ -113,6 +115,8 @@ export const phases = computed(() => (workflow.value ? phasesOf(workflow.value.p
 export const isFilter3Loaded = computed(() => isFilter3(workflow.value?.profile));
 export const stopWeight = computed(() => (workflow.value ? stopWeightOf(workflow.value) : 0));
 export const timeEnd = computed(() => (workflow.value ? timeEndS(workflow.value.profile) : 0));
+export const drainEstimate = computed(() => typicalDrain(recentBrews.value));
+export const reachEstimate = computed(() => reachCheck(recentBrews.value, stopWeight.value, timeEnd.value));
 export const filter3WaterMl = signal(330);
 
 const MIN_BREW_S = 30;
@@ -274,7 +278,11 @@ export async function loadRecentCoffees(): Promise<void> {
   const page = await client.value
     .shots({ limit: RECENT_COFFEE_SHOTS, profileTitle: FILTER3_TITLE })
     .catch(() => null);
-  if (page) recentCoffeeNames.value = distinctCoffees(page.items.map((s) => s.workflow.context?.coffeeName), RECENT_COFFEES);
+  if (!page) return;
+  batch(() => {
+    recentCoffeeNames.value = distinctCoffees(page.items.map((s) => s.workflow.context?.coffeeName), RECENT_COFFEES);
+    recentBrews.value = page.items.map(pastBrewFromShot).filter((b): b is PastBrew => b != null);
+  });
 }
 
 async function loadLastBrew(): Promise<void> {
@@ -436,6 +444,7 @@ async function saveCupResult(brewTimestamp: string, result: CupResult): Promise<
       };
     }
     await client.value.updateShot(id, { annotations: patch });
+    void loadRecentCoffees();
   } catch (error) {
     report(error);
   }

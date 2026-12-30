@@ -2,6 +2,7 @@ import type { ShotRecord } from '../api/types';
 
 const RECENT_BREWS = 5;
 const MIN_BREWS = 3;
+const WARN_AT_SHORT = 2;
 const MAX_DRAIN_G = 25;
 const MIN_GAIN_GS = 0.2;
 const DRAINED: ReadonlySet<string> = new Set(['lifted', 'timeout']);
@@ -25,6 +26,7 @@ export interface DrainEstimate {
 export interface ReachCheck {
   short: number;
   of: number;
+  warn: boolean;
 }
 
 interface SavedFilter3 {
@@ -106,5 +108,6 @@ export function reachCheck(brews: PastBrew[], stopWeightG: number, timeEndS: num
   if (!(stopWeightG > 0) || !(timeEndS > 0)) return null;
   const usable = newestFirst(brews).filter(usableForReach).slice(0, RECENT_BREWS);
   if (usable.length < MIN_BREWS) return null;
-  return { short: usable.filter((b) => endsShort(b, stopWeightG, timeEndS)).length, of: usable.length };
+  const short = usable.filter((b) => endsShort(b, stopWeightG, timeEndS)).length;
+  return { short, of: usable.length, warn: short >= WARN_AT_SHORT };
 }

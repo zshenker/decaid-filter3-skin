@@ -288,8 +288,15 @@ only while Filter3 is loaded. It never changes when or how a brew stops.
   Wet 3 cup gain rate capped at the programmed Wet 3 flow (past the stop the
   cup can't keep gaining faster than the pump delivers). A brew counts as
   short when the projection passes the profile's time end. Needs three such
-  brews. On the tablet's brews no stop weight up to 308 g is flagged, 315 g
-  flags 2 of 5 and 330 g 4 of 5.
+  brews, and warns only when at least two of them count as short. On the
+  tablet's brews no stop weight up to 308 g is flagged, 315 g flags 2 of 5
+  and 330 g 4 of 5.
+- Why two, not one: replaying all 1,350 Filter3 brews on the tablet
+  (Feb 2025 to Dec 2026), a brew ended short of its stop weight 5% of the
+  time after 0 of 5 flags, 19% after 1, 44% after 2 and about 55% after 3 or
+  more. Warning at one flag was right 35% of the time and fired on a third
+  of brews; at two it was right 49% of the time, false warnings fell from
+  280 to 114, and the share of short brews caught fell from 78% to 58%.
 - The recent brews come with the coffee list (`GET /api/v1/shots`, last 60
   Filter3 shots), and reload when a cup result is saved.
 

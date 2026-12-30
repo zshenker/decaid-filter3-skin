@@ -102,22 +102,28 @@ describe('reachCheck', () => {
   const recent = [232, 247, 252, 257, 261].map((t, i) => brew({ at: 100 - i, brewTimeS: t, finalWeightG: 294, gainRateGs: 1.5 }));
 
   it('finds no short brews at the stop weight they were brewed at', () => {
-    expect(reachCheck(recent, 295, 275)).toEqual({ short: 0, of: 5 });
+    expect(reachCheck(recent, 295, 275)).toEqual({ short: 0, of: 5, warn: false });
   });
 
   it('projects each brew forward at its Wet 3 rate to the new stop weight', () => {
-    expect(reachCheck(recent, 324, 275)).toEqual({ short: 2, of: 5 });
-    expect(reachCheck(recent, 360, 275)).toEqual({ short: 5, of: 5 });
+    expect(reachCheck(recent, 324, 275)).toEqual({ short: 2, of: 5, warn: true });
+    expect(reachCheck(recent, 360, 275)).toEqual({ short: 5, of: 5, warn: true });
   });
 
   it('counts a brew that ended on time short of the stop weight', () => {
     const brews = [brew({ stopReason: 'time', brewTimeS: 275, finalWeightG: 285 }), brew(), brew()];
-    expect(reachCheck(brews, 295, 275)).toEqual({ short: 1, of: 3 });
+    expect(reachCheck(brews, 295, 275)).toEqual({ short: 1, of: 3, warn: false });
   });
 
   it('does not count a brew that passed the stop weight', () => {
     const brews = [brew({ stopReason: 'time', brewTimeS: 275.1, finalWeightG: 300 }), brew(), brew()];
-    expect(reachCheck(brews, 295, 275)).toEqual({ short: 0, of: 3 });
+    expect(reachCheck(brews, 295, 275)).toEqual({ short: 0, of: 3, warn: false });
+  });
+
+  it('warns only when at least two recent brews would end short', () => {
+    const shortBrew = (at: number) => brew({ at, stopReason: 'time', brewTimeS: 275, finalWeightG: 285 });
+    expect(reachCheck([shortBrew(5), brew(), brew(), brew(), brew()], 295, 275)).toEqual({ short: 1, of: 5, warn: false });
+    expect(reachCheck([shortBrew(5), shortBrew(4), brew(), brew(), brew()], 295, 275)).toEqual({ short: 2, of: 5, warn: true });
   });
 
   it('needs at least three usable brews', () => {

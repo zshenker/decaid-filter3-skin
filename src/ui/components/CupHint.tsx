@@ -20,7 +20,7 @@ export function CupHint({ doseG }: { doseG: number }) {
       ) : (
         <div class="hint num">{ratio(stop, doseG)}</div>
       )}
-      {reach && reach.short > 0 ? (
+      {reach?.warn ? (
         <>
           <div class="small warn-text num">
             May end {clock(timeEnd.value)}, short of {stop} g
